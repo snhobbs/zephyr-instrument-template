@@ -1,0 +1,30 @@
+manifest:
+  version: 0.8
+
+  projects:
+    - name: zephyr
+      url: https://github.com/zephyrproject-rtos/zephyr
+      revision: v4.3.0
+      import:
+        file: west.yml
+        path-prefix: deps
+        name-allowlist:
+          - zephyr
+          - cmsis
+          - cmsis_6
+          - hal_nordic
+          - mcuboot
+          - zcbor
+          - mbedtls
+          - modbus
+          - hal_rpi_pico
+          - littlefs
+          - picolibc
+
+    - name: scpi-parser
+      url: https://github.com/snhobbs/scpi-parser
+      revision: master # or a specific tag/commit
+      path: deps/scpi-parser # local folder inside your Zephyr workspace
+
+  self:
+    path: app
