@@ -21,11 +21,12 @@ zephyr_udc0: &usbd {
 		label = "CDC_ACM_1";
 	};
 	cdc_acm_uart2: cdc_acm_uart2 {
-		status = "okay";
+		status = "disabled";
 		compatible = "zephyr,cdc-acm-uart";
 		label = "CDC_ACM_2";
 	};
 	cdc_ecm_eth0: cdc_ecm_eth0 {
+		status = "okay";
 		compatible = "zephyr,cdc-ecm-ethernet";
 		remote-mac-address = "00005e005301";
 	};

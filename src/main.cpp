@@ -14,6 +14,7 @@
 #include <zephyr/dsp/print_format.h>
 #include <zephyr/kernel.h>
 #include <zephyr/rtio/rtio.h>
+#include <zephyr/shell/shell_telnet.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util_macro.h>
 
@@ -23,6 +24,8 @@
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/kernel.h>
+#include <zephyr/net/dns_sd.h>
+#include <zephyr/net/net_config.h>
 
 #define WORKQ_STACK_SIZE 1024
 #define WORKQ_PRIORITY K_LOWEST_APPLICATION_THREAD_PRIO
@@ -53,15 +56,18 @@ void led_work_handler(struct k_work *work) {}
 #endif
 
 #if CONFIG_APP_SCPI
-#include "scpi_console.hpp"
 #include <array>
 #include <scpi/scpi.h>
 #endif
 
-#if APP_ECHO_SERVER
-#include "console_server.h"
+#if CONFIG_APP_SCPI_CONSOLE
+#include "scpi_console.hpp"
+#endif
+#if CONFIG_APP_SCPI_SERVER
+#include "scpi_telnet.hpp"
 #endif
 
+#define SOCK_ID_CLIENT 2
 #define BINDESC_ID_APP_VERSION_STRING APP_VERSION
 
 // BUILD_ASSERT(DT_NODE_HAS_COMPAT(DT_CHOSEN(zephyr_console),
@@ -92,6 +98,7 @@ static int cmd_mcuboot_serial(const struct shell *sh, size_t argc,
 SHELL_CMD_REGISTER(serial_recovery, NULL, "Serial recovery",
                    cmd_mcuboot_serial);
 #endif
+extern struct shell_telnet *sh_telnet;
 
 int main(void) {
 #if CONFIG_APP_BLINKY
@@ -100,7 +107,7 @@ int main(void) {
   start_led_timer();
 #endif
 
-#if CONFIG_APP_SCPI
+#if CONFIG_APP_SCPI_CONSOLE
   console_init();
   start_scpi_thread();
 #endif
@@ -109,8 +116,16 @@ int main(void) {
   const int retval = app_settings_init();
 #endif
 
-#if APP_ECHO_SERVER
-  run_server();
+#if CONFIG_APP_SCPI_SERVER
+  // run_scpi_server();
+  const uint16_t port = 23;
+
+  DNS_SD_REGISTER_TCP_SERVICE(telnet, CONFIG_NET_HOSTNAME "_telnet",
+                              "_shell-telnet", "local", DNS_SD_EMPTY_TXT,
+                              CONFIG_SHELL_TELNET_PORT);
+
+  DNS_SD_REGISTER_TCP_SERVICE(scpi, CONFIG_NET_HOSTNAME, "_scpi-raw", "local",
+                              DNS_SD_EMPTY_TXT, CONFIG_APP_SCPI_PORT);
 #endif
   return 0;
 }

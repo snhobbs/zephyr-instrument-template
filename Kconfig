@@ -2,9 +2,27 @@
 # SPDX-License-Identifier: Apache-2.0
 
 menu "Application Configuration"
-config APP_ECHO_SERVER
-	bool "Enable echo telnet server"
-	default n 
+config APP_SCPI
+	bool
+	default n
+
+config APP_SCPI_CONSOLE
+	bool "Enable SCPI Console"
+	depends on CONSOLE
+	depends on CONSOLE_SUBSYS
+	depends on UART_CONSOLE
+	depends on CONSOLE_GETCHAR
+	depends on !CONSOLE_GETLINE
+	select APP_SCPI
+	default n
+	help 
+	  Enable scpi over console
+
+
+
+config APP_SCPI_SERVER
+	bool "Enable scpi telnet server"
+	default n
 	help 
 		Enable echo server 
 	depends on NETWORKING
@@ -12,6 +30,15 @@ config APP_ECHO_SERVER
 	depends on NET_IPV4 || NET_IPV6
 	select NET_SOCKETS_SERVICE
 	select NET_SOCKETS
+	select APP_SCPI
+
+if APP_SCPI_SERVER
+config APP_SCPI_PORT
+	int "SCPI server port"
+	default 5025
+	help 
+		Select 5025 for default scpi raw port.
+endif
 
 config APP_BLINKY
 	bool "Enable blinky"
@@ -43,17 +70,6 @@ config APP_RS485
 	default n
 	help 
 		Enable flow control for RS-485 half duplex
-
-config APP_SCPI
-	bool "Enable SCPI Console"
-	depends on CONSOLE
-	depends on CONSOLE_SUBSYS
-	depends on UART_CONSOLE
-	depends on CONSOLE_GETCHAR
-	depends on !CONSOLE_GETLINE
-	default n
-	help 
-	  Enable scpi over console
 
 config APP_FULL_BINDESC
 	bool "Enable full bin description fields"

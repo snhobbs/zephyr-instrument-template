@@ -1,49 +1,141 @@
-# Instrument Demo
+# Zephyr Based Test & Measurement Instrument Demo
 
-Uses the T2 template with a workspace setup script.
+The RP2350 SOC is used as the primary example and uses USB-Ethernet for IP connectivity.
+Device specific features are kept to a minimum and sections can be enabled / disabled with Kconfig.
 
-## Zephyr Features
+_Note on USB Devices: In the RP2350 example I use the USB for all serial devices and as an ethernet device. When doing this make sure enough `CONFIG_USB_MAX_NUM_TRANSFERS` is large enough. Full-duplex devices require 2x the number of devices otherwise the transfers will quietly fail_
 
-- bindesc is enabled with the kernel, build data, and app version data available. Use `west bindesc dump` to read them. These values can be made available to the application.
-- MCUBoot bootloader with two slots
-- MCUMGR for updating firmware images. The shell transport layer is used so this is available over TCP, bluetooth, USB, and serial as needed.
-- SCPI over console. This is likely to be changed preferring dedicated SCPI interfaces for different phys as needed. If using a connection that can have multiple clients then this will need a context for each possible user or use dynamic allocation.
-- Shell with MCUMGR
-  - The shell should help with command discovery for the SCPI interface. The shell should include a 'help' function that can hold the SCPI programming manual for command discovery.
-- Settings subsystem on littlefs.
-- Telnet shell
-- TCP socket server. This is intended to be used with SCPI. The RP2350 example uses ethernet over USB.
-  - SCPI socket on standard port 5025
+## Organization
 
-## Workspace Setup Script
+### Workspace
 
-Although not complicated I strongly prefer to have workspace settings backed up in my repo. Setup a new workspace or update the settings with app/setup.sh.
+This project includes a setup script that creates a [T2 workspace](https://docs.zephyrproject.org/latest/develop/west/workspaces.html).
+This makes it easy to get started and keeps workspace settings under version control without breaking `west`'s topology requirements.
 
-## Multi-Processing
+```sh
+git clone <application> <application location>
+sh <application location>/setup.sh
+```
 
-For most instruments that need to run servers we will want multiple cores or processors.
-In the case of multi-core MCUs like a cortex-m use one for the servers and IO and one for data taking and real time processes.
+### Conf files
 
-## Similar Projects
+Extra conf files are kept in `<application location>/confs` and included in `<application location>/CMakeLists.txt`.
+This is equivalent to adding the command line argument `west build app -- EXTRA_CONF_FILE="..."` as used in most zephyr examples.
 
-- <https://github.com/ehunck/lxi-zephyr-demo>
+```cmake
+set(EXTRA_CONF_FILE
+    ${CMAKE_CURRENT_LIST_DIR}/confs/cpp.conf
+    ${CMAKE_CURRENT_LIST_DIR}/confs/logging.conf
+    ${CMAKE_CURRENT_LIST_DIR}/confs/shell.conf
+    ${CMAKE_CURRENT_LIST_DIR}/confs/usb.conf
+    ${CMAKE_CURRENT_LIST_DIR}/confs/networking.conf
+    CACHE STRING "Zephyr configuration files")
+
+if(DEFINED SYSBUILD)
+ list(APPEND EXTRA_CONF_FILE
+       ${CMAKE_CURRENT_LIST_DIR}/confs/mcumgr_mcuboot.conf)
+endif()
+```
+
+### Source files
+
+Each feature is kept in its own source file and header. Source files are included in CMakeLists.txt using Kconfig settings:
+
+```cmake
+zephyr_library_sources_ifdef(CONFIG_APP_SCPI src/scpi.cpp)
+```
+
+## Features
+
+### MCUBoot & MCUMGR / SMP
+
+_Note on `serial`_ Serial is a specific subsystem that has drivers for different transport layers. Read through `zephyr/drivers/serial` for the different connectivity options. For this demo I'm using USB ACM for all of the serial connections.
+
+MCUBoot is used as a second stage bootloader with two slots. An MCUmgr serial interface is exposed for serial loading and recovery.
+
+To get started first flash the MCUBoot bootloader using the method supported by your board. Once the bootloader is installed, upload the image over MCUmgr.
+
+On the RP2350, put the board into the ROM bootloader and then run:
+
+```sh
+cp build/rp2350_eth/rp2350a/m33/mcuboot/app/mcuboot/zephyr/zephyr.uf2 /media/usr/RP2350
+smpmgr --loglevel INFO --port /dev/ttyACM0 upgrade build/rp2350_eth/rp2350a/m33/mcuboot/app/app/zephyr/zephyr.signed.bin
+```
+
+No boot entry button or USB DFU are enabled in this example but these can be used to force entry into the second stage bootloader.
+
+Read more about [Simple Management Protocol (SMP)](https://docs.zephyrproject.org/latest/services/device_mgmt/smp_protocol.html), [MCUboot serial recovery](https://raw.githubusercontent.com/zephyrproject-rtos/mcuboot/refs/heads/main/docs/serial_recovery.md), and [MCUmgr](https://docs.zephyrproject.org/latest/services/device_mgmt/index.html#device-mgmt).
+
+Once in the application MCUmgr is tunneled through the shell so the images can be uploaded, files loaded, and shell commands can be called (you can tunnel through the shell to MCUmgr and then from MCUmgr to the shell).
+
+There are other transport layers supported for MCUmgr. The shell transport layer is used so this is available over TCP, bluetooth, USB, and serial as needed.
+
+[`smpmgr`](https://github.com/intercreate/smpmgr) is a solid python tool to interact with the MCUmgr server:
+
+```sh
+smpmgr --loglevel INFO --port /dev/ttyACM1 upgrade build/rp2350_eth/rp2350a/m33/mcuboot/app/app/zephyr/zephyr.signed.bin
+smpmgr --port /dev/ttyACM1 shell "mcuboot request_upgrade"
+smpmgr --port /dev/ttyACM1 shell "kernel reboot"
+```
+
+_Note: Console is on ACM device 0 and shell is on ACM device 1 in the application_
+
+### bindesc
+
+Zephyr feature which compiles in the kernel version, build data, and app version data into a standard location that can be read with `west bindesc dump`.
+
+```sh
+> west bindesc dump zephyr.bin
+APP_BUILD_VERSION "d80a3e4a9b98"
+APP_VERSION_MAJOR 1
+APP_VERSION_MINOR 0
+APP_VERSION_NUMBER 65536
+APP_VERSION_PATCHLEVEL 0
+APP_VERSION_STRING "1.0.0"
+BUILD_DATE_TIME_STRING "2026-02-04T05:30:00+0000"
+C_COMPILER_NAME "GNU"
+C_COMPILER_VERSION "12.2.0"
+CXX_COMPILER_NAME "GNU"
+CXX_COMPILER_VERSION "12.2.0"
+HOST_NAME "d2992e365583"
+KERNEL_VERSION_STRING "4.3.0"
+```
+
+### SCPI
+
+SCPI is exposed over multiple transport layers including console, uart, and TCP sockets.
+
+#### TCP SCPI
+
+A TCP socket is used for raw SCPI (plain text). The service is advertised with mDNS to make it discoverable by VISA. mDNS scanning for raw ports is not currently supported by pyVISA but is supported by the NI backend.
+
+[VXI-11](https://vxibus.org/files/VXI_Specs/VXI-1_Rev_3.pdf) or [HiSLIP](https://www.ivifoundation.org/downloads/Protocol%20Specifications/IVI-6.1_HiSLIP-2.0-2020-04-23.pdf) are more common device protocols with libraries available. VXI-11 has a mature OSS library available: [libvxi](https://github.com/lxi-tools/liblxi).
+
+#### UART / USB-Serial SCPI
+
+Plain text SCPI over a serial interface. This will be discovered by pyVISA and VISA but can be confused with other serial devices.
+
+#### USBTMC SCPI
+
+Not implemented. This requires switching USB stacks since USBTMC is not a supported device in zephyr's USB stack. [TinyUSB](https://github.com/hathach/tinyusb) supports USBTMC and can be ported with some effort.
+
+### Shell
+
+On the RP2350 example the shell is available both on USB CDC and telnet by way of USB Ethernet.
+MCUmgr is set up to be tunneled through the shell making firmware updates simple.
+One use of the shell is to help with command discovery for the SCPI interface. The shell should include a 'help' function that can hold the SCPI programming manual for command discovery.
+
+### Settings Subsystem
+
+Littlefs is used as a file system on the device flash. This is useful for configuring the device and storing non-volatile settings.
+These can be set directly from the shell or exposed selectively through SCPI.
 
 ## TODO
 
 - Add an auto generated programming manual for the SCPI available with a shell command.
-- Add a central settings parser and a MACRO to declare entries
-- Register services with mDNS
+- Add an improved settings parser
+- Add an HTTP server with SCPI programming help and device information.
 
-## Setup
+## Similar Projects
 
-- Use the shell to set the device options like setting the IP address and credentials for the servers.
-- Expose a limited shell with a socket or over ssh.
-- Expose the SCPI console over a socket
-- Potentially expose an HTTP server. All of the servers should be capable of being disabled using the USB interface.
-
-- For development the ethernet is connected through the USB with the different servers connected.
-
-There are VXI-11 libraries available which would make the device discoverable by visa.
-
-- <https://hpwiki.mcguirescientificservices.com/_media/application_notes:an-1465-20.pdf>
-- <https://github.com/lxi-tools/liblxi>
+- <https://github.com/ehunck/lxi-zephyr-demo>

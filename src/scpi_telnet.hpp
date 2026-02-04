@@ -15,10 +15,11 @@
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/kernel.h>
 
+extern int run_scpi_server();
+
 #ifdef __cplusplus
 extern "C" {
 #endif
-extern int run_server();
 #ifdef __cplusplus
 };
 #endif

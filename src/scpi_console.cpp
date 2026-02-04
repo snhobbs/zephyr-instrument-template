@@ -10,14 +10,7 @@
 #include <zephyr/console/console.h>
 
 static size_t SCPI_Write(scpi_t *context, const char *data, size_t len) {
-  /*
-   * uart or tcp output
-   */
-  // std::array<char, 1024> buff{};
-  // snprintf(buff.data(), buff.size(), "%s", data);
   console_write(NULL, data, len);
-  // printk("%s", data);
-  // printk("\r\n%s", data);
   return SCPI_RES_OK;
 }
 

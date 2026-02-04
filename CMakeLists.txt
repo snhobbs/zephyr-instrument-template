@@ -6,8 +6,8 @@ cmake_minimum_required(VERSION 3.20.0)
 set(EXTRA_CONF_FILE
 				${CMAKE_CURRENT_LIST_DIR}/confs/cpp.conf
 				${CMAKE_CURRENT_LIST_DIR}/confs/logging.conf
-				${CMAKE_CURRENT_LIST_DIR}/confs/usb.conf
 				${CMAKE_CURRENT_LIST_DIR}/confs/shell.conf
+				${CMAKE_CURRENT_LIST_DIR}/confs/usb.conf
 				${CMAKE_CURRENT_LIST_DIR}/confs/networking.conf
 				CACHE STRING "Zephyr configuration files")
 
@@ -24,8 +24,9 @@ project(instrument)
 zephyr_library_sources(src/main.cpp)
 zephyr_library_sources_ifdef(CONFIG_APP_BLINKY src/led.c)
 zephyr_library_sources_ifdef(CONFIG_APP_SCPI src/scpi.cpp)
+zephyr_library_sources_ifdef(CONFIG_APP_SCPI_CONSOLE src/scpi_console.cpp)
+zephyr_library_sources_ifdef(CONFIG_APP_SCPI_SERVER src/scpi_telnet.cpp)
 zephyr_library_sources_ifdef(CONFIG_SETTINGS src/settings.c)
-zephyr_library_sources_ifdef(CONFIG_APP_ECHO_SERVER src/console_server.c)
 target_sources(app PRIVATE ${app_sources})
 
 target_compile_options(
