@@ -20,7 +20,7 @@ config APP_SCPI_CONSOLE
 
 
 
-config APP_SCPI_SERVER
+config APP_SCPI_TCP
 	bool "Enable scpi telnet server"
 	default n
 	help 
@@ -32,7 +32,7 @@ config APP_SCPI_SERVER
 	select NET_SOCKETS
 	select APP_SCPI
 
-if APP_SCPI_SERVER
+if APP_SCPI_TCP
 config APP_SCPI_PORT
 	int "SCPI server port"
 	default 5025

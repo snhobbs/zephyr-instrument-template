@@ -1,32 +1,30 @@
 /*
  * Copyright (c) 2025 ElectroOptical Innovations. All Rights Reserved.
- * scpi.cpp
+ * scpi.c
  * Structure
  * + Forward declarations
  * + Table
  * + Functions
  * */
 
-#include "scpi.hpp"
-#include <array>
-#include <cstdio>
-#include <iostream>
-#include <limits>
+#include "scpi_commands.h"
+#include <limits.h>
 #include <scpi/scpi.h>
-#include <span>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 
-static scpi_result_t SCPI_Help(scpi_t *context);
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-// shell_put_line(g_serial_number.data());
-// shell_put_line(compile_date);
-// reset();
-
-// ---- Helper Macros ----
+/* ---- Helper Macros ---- */
 #define SCPI_DEF_SETTER(name, setter)                                          \
-  static void setter(uint32_t) {}                                              \
+  static void setter(uint32_t value) { (void)value; }                          \
   static scpi_result_t SCPI_Set_##name(scpi_t *context) {                      \
     uint32_t value;                                                            \
-    if (!SCPI_ParamUInt32(context, &value, true)) {                            \
+    if (!SCPI_ParamUInt32(context, &value, TRUE)) {                            \
       return SCPI_RES_ERR;                                                     \
     }                                                                          \
     setter(value);                                                             \
@@ -34,17 +32,17 @@ static scpi_result_t SCPI_Help(scpi_t *context);
   }
 
 #define SCPI_DEF_GETTER(name, getter)                                          \
-  static uint32_t getter() { return 0; }                                       \
+  static uint32_t getter(void) { return 0; }                                   \
   static scpi_result_t SCPI_Get_##name(scpi_t *context) {                      \
     SCPI_ResultUInt32(context, getter());                                      \
     return SCPI_RES_OK;                                                        \
   }
 
 #define SCPI_DEF_BOOL_SETTER(name, setter)                                     \
-  static void setter(bool) {}                                                  \
+  static void setter(bool value) { (void)value; }                              \
   static scpi_result_t SCPI_Set_##name(scpi_t *context) {                      \
-    bool value;                                                                \
-    if (!SCPI_ParamBool(context, &value, true)) {                              \
+    scpi_bool_t value;                                                         \
+    if (!SCPI_ParamBool(context, &value, TRUE)) {                              \
       return SCPI_RES_ERR;                                                     \
     }                                                                          \
     setter(value);                                                             \
@@ -52,13 +50,13 @@ static scpi_result_t SCPI_Help(scpi_t *context);
   }
 
 #define SCPI_DEF_BOOL_GETTER(name, getter)                                     \
-  static bool getter() { return false; }                                       \
+  static scpi_bool_t getter(void) { return FALSE; }                            \
   static scpi_result_t SCPI_Get_##name(scpi_t *context) {                      \
     SCPI_ResultBool(context, getter());                                        \
     return SCPI_RES_OK;                                                        \
   }
 
-// ---- Concrete bindings ----
+/* ---- Concrete bindings ---- */
 SCPI_DEF_SETTER(Vbtx, set_txdac)
 SCPI_DEF_GETTER(Vbtx, get_txdac)
 
@@ -77,84 +75,85 @@ SCPI_DEF_GETTER(Da, get_da)
 SCPI_DEF_SETTER(Db, set_db)
 SCPI_DEF_GETTER(Db, get_db)
 
-SCPI_DEF_BOOL_SETTER(vtdr_enable, set_vtdr_enable);
-SCPI_DEF_BOOL_GETTER(vtdr_enable, get_vtdr_enable);
+SCPI_DEF_BOOL_SETTER(vtdr_enable, set_vtdr_enable)
+SCPI_DEF_BOOL_GETTER(vtdr_enable, get_vtdr_enable)
 
-SCPI_DEF_BOOL_SETTER(v3p6r_enable, set_v3p6r_enable);
-SCPI_DEF_BOOL_GETTER(v3p6r_enable, get_v3p6r_enable);
+SCPI_DEF_BOOL_SETTER(v3p6r_enable, set_v3p6r_enable)
+SCPI_DEF_BOOL_GETTER(v3p6r_enable, get_v3p6r_enable)
 
-SCPI_DEF_SETTER(npoints, set_npoints);
-SCPI_DEF_GETTER(npoints, get_npoints);
+SCPI_DEF_SETTER(npoints, set_npoints)
+SCPI_DEF_GETTER(npoints, get_npoints)
 
-SCPI_DEF_SETTER(naverages, set_naverages);
-SCPI_DEF_GETTER(naverages, get_naverages);
+SCPI_DEF_SETTER(naverages, set_naverages)
+SCPI_DEF_GETTER(naverages, get_naverages)
 
-SCPI_DEF_SETTER(istart, set_istart);
-SCPI_DEF_GETTER(istart, get_istart);
+SCPI_DEF_SETTER(istart, set_istart)
+SCPI_DEF_GETTER(istart, get_istart)
 
-SCPI_DEF_SETTER(npulses, set_npulses);
-SCPI_DEF_GETTER(npulses, get_npulses);
+SCPI_DEF_SETTER(npulses, set_npulses)
+SCPI_DEF_GETTER(npulses, get_npulses)
 
-SCPI_DEF_SETTER(a, set_a);
-SCPI_DEF_GETTER(a, get_a);
+SCPI_DEF_SETTER(a, set_a)
+SCPI_DEF_GETTER(a, get_a)
 
-SCPI_DEF_SETTER(rc, set_rc);
-SCPI_DEF_GETTER(rc, get_rc);
+SCPI_DEF_SETTER(rc, set_rc)
+SCPI_DEF_GETTER(rc, get_rc)
 
-SCPI_DEF_SETTER(b, set_b);
-SCPI_DEF_GETTER(b, get_b);
+SCPI_DEF_SETTER(b, set_b)
+SCPI_DEF_GETTER(b, get_b)
 
-SCPI_DEF_SETTER(m, set_m);
-SCPI_DEF_GETTER(m, get_m);
+SCPI_DEF_SETTER(m, set_m)
+SCPI_DEF_GETTER(m, get_m)
 
-SCPI_DEF_SETTER(spacing, set_spacing);
-SCPI_DEF_GETTER(spacing, get_spacing);
+SCPI_DEF_SETTER(spacing, set_spacing)
+SCPI_DEF_GETTER(spacing, get_spacing)
 
-SCPI_DEF_BOOL_GETTER(is_calibrated, get_is_calibrated);
-SCPI_DEF_BOOL_SETTER(echo, set_echo);
+SCPI_DEF_BOOL_GETTER(is_calibrated, get_is_calibrated)
+SCPI_DEF_BOOL_SETTER(echo, set_echo)
 
-SCPI_DEF_GETTER(v3p6t, get_v3p6t);
-SCPI_DEF_GETTER(imon, get_imon);
-SCPI_DEF_GETTER(v5p0, get_v5p0);
-SCPI_DEF_GETTER(v3p6r, get_v3p6r);
-SCPI_DEF_GETTER(vtemp, get_vtemp);
-SCPI_DEF_GETTER(vp, get_vp);
-SCPI_DEF_GETTER(vsample, get_vsample);
-SCPI_DEF_GETTER(visp, get_visp);
+SCPI_DEF_GETTER(v3p6t, get_v3p6t)
+SCPI_DEF_GETTER(imon, get_imon)
+SCPI_DEF_GETTER(v5p0, get_v5p0)
+SCPI_DEF_GETTER(v3p6r, get_v3p6r)
+SCPI_DEF_GETTER(vtemp, get_vtemp)
+SCPI_DEF_GETTER(vp, get_vp)
+SCPI_DEF_GETTER(vsample, get_vsample)
+SCPI_DEF_GETTER(visp, get_visp)
 
 static void set_stop(const bool stop) {}
-static void set_quiet(const bool stop) {}
+static void set_quiet(const bool quiet) {}
 
 static scpi_result_t SCPI_Set_stop(scpi_t *context) {
-  bool stop_value;
-  if (!SCPI_ParamBool(context, &stop_value, true)) {
+  scpi_bool_t stop_value;
+  if (!SCPI_ParamBool(context, &stop_value, TRUE)) {
     return SCPI_RES_ERR;
   }
   set_stop(stop_value);
-  bool quiet_value;
-  if (SCPI_ParamBool(context, &quiet_value, false)) {
+  scpi_bool_t quiet_value;
+  if (SCPI_ParamBool(context, &quiet_value, FALSE)) {
     set_quiet(quiet_value);
   }
 
   return SCPI_RES_OK;
 }
 
-const char *compile_date_{__DATE__};
+static const char *compile_date_ = __DATE__;
 
 static scpi_result_t SCPI_Get_compile_date(scpi_t *context) {
   SCPI_ResultText(context, compile_date_);
   return SCPI_RES_OK;
 }
 
-static void set_dfu() {}
+static void set_dfu(void) {}
+
 static scpi_result_t SCPI_Set_dfu(scpi_t *context) {
-  const constexpr std::array<scpi_choice_def_t, 2> dfu_code_{
-      scpi_choice_def_t{"BEEF", 0}, SCPI_CHOICE_LIST_END};
+  static const scpi_choice_def_t dfu_code_[] = {{"BEEF", 0},
+                                                SCPI_CHOICE_LIST_END};
 
-  int32_t index = std::numeric_limits<int32_t>::max();
+  int32_t index = INT32_MAX;
 
-  const bool choice_found =
-      SCPI_ParamChoice(context, dfu_code_.data(), &index, false);
+  const scpi_bool_t choice_found =
+      SCPI_ParamChoice(context, dfu_code_, &index, FALSE);
 
   if (!choice_found) {
     return SCPI_RES_ERR;
@@ -163,32 +162,19 @@ static scpi_result_t SCPI_Set_dfu(scpi_t *context) {
   return SCPI_RES_OK;
 }
 
-static const constexpr std::array<scpi_choice_def_t, 7>
-    programmable_calibration_slots_{scpi_choice_def_t{"A1", 1},
-                                    {"A2", 2},
-                                    {"B1", 4},
-                                    {"B2", 5},
-                                    {"C1", 7},
-                                    {"C2", 8},
-                                    SCPI_CHOICE_LIST_END};
+static const scpi_choice_def_t programmable_calibration_slots_[] = {
+    {"A1", 1}, {"A2", 2}, {"B1", 4},           {"B2", 5},
+    {"C1", 7}, {"C2", 8}, SCPI_CHOICE_LIST_END};
 
-static const constexpr std::array<scpi_choice_def_t, 10> calibration_slots_{
-    scpi_choice_def_t{"A0", 0},
-    {"A1", 1},
-    {"A2", 2},
-    {"B0", 3},
-    {"B1", 4},
-    {"B2", 5},
-    {"C0", 6},
-    {"C1", 7},
-    {"C2", 8},
-    SCPI_CHOICE_LIST_END};
+static const scpi_choice_def_t calibration_slots_[] = {
+    {"A0", 0}, {"A1", 1}, {"A2", 2}, {"B0", 3}, {"B1", 4},
+    {"B2", 5}, {"C0", 6}, {"C1", 7}, {"C2", 8}, SCPI_CHOICE_LIST_END};
 
 static scpi_result_t SCPI_Set_store_calibration(scpi_t *context) {
   int32_t value = 0;
 
-  if (!SCPI_ParamChoice(context, programmable_calibration_slots_.data(), &value,
-                        true)) {
+  if (!SCPI_ParamChoice(context, programmable_calibration_slots_, &value,
+                        TRUE)) {
     return SCPI_RES_ERR;
   }
   return SCPI_RES_OK;
@@ -197,17 +183,18 @@ static scpi_result_t SCPI_Set_store_calibration(scpi_t *context) {
 static scpi_result_t SCPI_Set_recall_calibration(scpi_t *context) {
   int32_t value = 0;
 
-  if (!SCPI_ParamChoice(context, calibration_slots_.data(), &value, true)) {
+  if (!SCPI_ParamChoice(context, calibration_slots_, &value, TRUE)) {
     return SCPI_RES_ERR;
   }
   return SCPI_RES_OK;
 }
 
 static scpi_result_t SCPI_Set_timing_params(scpi_t *context) {
-  std::array<float, 4> values{};
+  float values[4];
+  size_t i;
 
-  for (auto &v : values) {
-    if (!SCPI_ParamFloat(context, &v, true)) {
+  for (i = 0; i < 4; i++) {
+    if (!SCPI_ParamFloat(context, &values[i], TRUE)) {
       return SCPI_RES_ERR;
     }
   }
@@ -220,46 +207,54 @@ static scpi_result_t SCPI_Set_timing_params(scpi_t *context) {
 }
 
 static scpi_result_t SCPI_Get_timing_params(scpi_t *context) {
-  std::array<float, 4> values{get_a(), get_rc(), get_b(), get_m()};
+  float values[4];
+  values[0] = get_a();
+  values[1] = get_rc();
+  values[2] = get_b();
+  values[3] = get_m();
 
-  SCPI_ResultArrayFloat(context, values.data(), values.size(),
-                        scpi_array_format_t::SCPI_FORMAT_ASCII);
+  SCPI_ResultArrayFloat(context, values, 4, SCPI_FORMAT_ASCII);
   return SCPI_RES_OK;
 }
 
-struct TimingParameters {
-  float a = 1;
-  float rc = 1;
-  float b = 1;
-  float m = 1;
-};
+typedef struct {
+  float a;
+  float rc;
+  float b;
+  float m;
+} TimingParameters;
 
-struct MeasurementParameters {
-  uint32_t spacing_ps = 10;
-  float rc = 100;
-  uint32_t npoints = 1000;
-  uint32_t i_start = 100;
-  TimingParameters calibration{1, 2, 3, 4};
-};
+typedef struct {
+  uint32_t spacing_ps;
+  float rc;
+  uint32_t npoints;
+  uint32_t i_start;
+  TimingParameters calibration;
+} MeasurementParameters;
 
 static scpi_result_t SCPI_Get_rxdac_points(scpi_t *context) {
-  MeasurementParameters params{};
-  const auto cal = params.calibration;
-  const float rc_step = cal.rc / static_cast<float>(params.spacing_ps);
-  for (std::size_t i = 0; i < params.npoints; i++) {
+  MeasurementParameters params = {10, 100, 1000, 100, {1, 2, 3, 4}};
+  const TimingParameters cal = params.calibration;
+  const float rc_step = cal.rc / (float)params.spacing_ps;
+  size_t i;
+
+  for (i = 0; i < params.npoints; i++) {
     const float dac = 1.2345f;
-    // calc_dac_point<float>(i + params.i_start, cal.a, rc_step, cal.b, cal.m);
+    /* calc_dac_point<float>(i + params.i_start, cal.a, rc_step, cal.b, cal.m);
+     */
     SCPI_ResultFloat(context, dac);
   }
   return SCPI_RES_OK;
 }
 
+static scpi_result_t SCPI_Get_help(scpi_t *context);
+
 #define DEF_GET_COMMAND(arg, name) {arg, SCPI_Get_##name, 0}
 #define DEF_SET_COMMAND(arg, name) {arg, SCPI_Set_##name, 0}
 
-static const scpi_command_t scpi_commands_table_[] = {
+static const scpi_command_t scpi_commands_table[] = {
     /* IEEE Mandated Commands (SCPI std V1999.0 4.1.1) */
-    scpi_command_t{"*ESE", SCPI_CoreEse, 0},
+    {"*ESE", SCPI_CoreEse, 0},
     {"*ESE?", SCPI_CoreEseQ, 0},
     {"*ESR?", SCPI_CoreEsrQ, 0},
     {"*IDN?", SCPI_CoreIdnQ, 0},
@@ -275,7 +270,8 @@ static const scpi_command_t scpi_commands_table_[] = {
     DEF_SET_COMMAND("*RCL", recall_calibration),
     DEF_SET_COMMAND("Echo", echo),
     DEF_SET_COMMAND("STOP", stop),
-    {"HELP", SCPI_Help, 0},
+    DEF_GET_COMMAND("HELP", help),
+    DEF_GET_COMMAND("HELP?", help),
 
     DEF_GET_COMMAND("DATE?", compile_date),
     DEF_SET_COMMAND("DFU", dfu),
@@ -352,21 +348,26 @@ static const scpi_command_t scpi_commands_table_[] = {
     DEF_GET_COMMAND("TIMing:M?", m),
     DEF_GET_COMMAND("TIMing:RXdac?", rxdac_points),
     DEF_GET_COMMAND("RXdac?", rxdac_points),
-    {nullptr, nullptr, 0}};
+    SCPI_CMD_LIST_END};
 
-const std::span<const scpi_command_t> scpi_commands_table{
-    scpi_commands_table_,
-    sizeof(scpi_commands_table_) / sizeof(scpi_commands_table_[0])};
+const scpi_command_t *g_scpi_commands_table = scpi_commands_table;
 
-static scpi_result_t SCPI_Help(scpi_t *context) {
-  // const char intro[] = "Available Functions:";
-  // context->interface->write(context, intro, strlen(intro));
-  for (const auto &cmd : scpi_commands_table) {
-    if (cmd.pattern) {
-      SCPI_ResultText(context, cmd.pattern);
+const size_t scpi_commands_table_size =
+    sizeof(scpi_commands_table) / sizeof(scpi_commands_table[0]);
+
+static scpi_result_t SCPI_Get_help(scpi_t *context) {
+  size_t i = 0;
+
+  for (i = 0; i < scpi_commands_table_size; i++) {
+    if (scpi_commands_table[i].pattern) {
+      SCPI_ResultText(context, scpi_commands_table[i].pattern);
     }
   }
 
   context->interface->write(context, "\r\n", 2);
   return SCPI_RES_OK;
 }
+
+#ifdef __cplusplus
+}
+#endif

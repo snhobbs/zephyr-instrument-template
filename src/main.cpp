@@ -55,16 +55,11 @@ void led_work_handler(struct k_work *work) {}
 #include "settings.h"
 #endif
 
-#if CONFIG_APP_SCPI
-#include <array>
-#include <scpi/scpi.h>
-#endif
-
 #if CONFIG_APP_SCPI_CONSOLE
-#include "scpi_console.hpp"
+#include "scpi/scpi_console.h"
 #endif
-#if CONFIG_APP_SCPI_SERVER
-#include "scpi_telnet.hpp"
+#if CONFIG_APP_SCPI_TCP
+#include "scpi/scpi_tcp.h"
 #endif
 
 #define SOCK_ID_CLIENT 2

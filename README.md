@@ -105,6 +105,10 @@ KERNEL_VERSION_STRING "4.3.0"
 
 SCPI is exposed over multiple transport layers including console, uart, and TCP sockets.
 
+#### Console SCPI
+
+The console is used for SCPI using get_char and printk. This should be used for testing only as it removes the ability to log without causing communication errors.
+
 #### TCP SCPI
 
 A TCP socket is used for raw SCPI (plain text). The service is advertised with mDNS to make it discoverable by VISA. mDNS scanning for raw ports is not currently supported by pyVISA but is supported by the NI backend.
@@ -135,6 +139,7 @@ These can be set directly from the shell or exposed selectively through SCPI.
 - Add an auto generated programming manual for the SCPI available with a shell command.
 - Add an improved settings parser
 - Add an HTTP server with SCPI programming help and device information.
+- SCPI transport layers are not finished
 
 ## Similar Projects
 
