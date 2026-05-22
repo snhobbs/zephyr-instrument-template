@@ -42,12 +42,28 @@ endif
 
 config APP_BLINKY
 	bool "Enable blinky"
-	select LED_STRIP
 	default n
-	help 
-	  Use led strip blinky
+	help
+	  Enable LED blink. Choose backend below.
 
 if APP_BLINKY
+choice APP_BLINKY_BACKEND
+	prompt "LED backend"
+	default APP_BLINKY_STRIP
+
+config APP_BLINKY_STRIP
+	bool "LED strip (WS2812)"
+	select LED_STRIP
+	help
+	  Blink an RGB LED strip via the led_strip devicetree alias.
+
+config APP_BLINKY_GPIO
+	bool "GPIO LED"
+	help
+	  Toggle a single GPIO LED via the led0 devicetree alias.
+
+endchoice
+
 config SAMPLE_LED_UPDATE_DELAY
 	int "Delay between LED updates in ms"
 	default 50
@@ -58,9 +74,9 @@ config SAMPLE_LED_BRIGHTNESS
 	int "LED brightness"
 	default 12
 	range 1 255
+	depends on APP_BLINKY_STRIP
 	help
-	  Brightness level of each LED. Defaults to a low value to make
-	  it easier to distinguish colors.
+	  Brightness level of each LED color channel (strip only).
 
 endif
 

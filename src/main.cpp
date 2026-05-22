@@ -99,6 +99,7 @@ int main(void) {
 #if CONFIG_APP_BLINKY
   k_work_queue_start(&workq, workq_stack, K_THREAD_STACK_SIZEOF(workq_stack),
                      WORKQ_PRIORITY, NULL);
+  setup_leds();
   start_led_timer();
 #endif
 

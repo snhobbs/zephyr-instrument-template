@@ -13,11 +13,12 @@ manifest:
           - cmsis
           - cmsis_6
           - hal_nordic
+          - hal_rpi_pico
+          - hal_nxp
           - mcuboot
           - zcbor
           - mbedtls
           - modbus
-          - hal_rpi_pico
           - littlefs
           - picolibc
 

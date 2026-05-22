@@ -15,7 +15,10 @@ This makes it easy to get started and keeps workspace settings under version con
 ```sh
 git clone <application> <application location>
 sh <application location>/setup.sh
+west update
 ```
+
+Change board targets either by calling `west config build.board {BOARD}` or editing and rerunning the setup script.
 
 ### Conf files
 
