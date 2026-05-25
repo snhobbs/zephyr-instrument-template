@@ -25,6 +25,7 @@
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/kernel.h>
 #include <zephyr/net/dns_sd.h>
+#include <zephyr/net/hostname.h>
 #include <zephyr/net/net_config.h>
 
 #define WORKQ_STACK_SIZE 1024
@@ -61,8 +62,14 @@ void led_work_handler(struct k_work *work) {}
 #if CONFIG_APP_SCPI_TCP
 #include "scpi/scpi_tcp.h"
 #endif
+#if defined(CONFIG_APP_SCPI_SERIAL)
+#include "scpi/scpi_serial.h"
+#endif
 #if CONFIG_APP_LOG_NET
 #include "log_net.h"
+#endif
+#if CONFIG_APP_HTTP_SERVER
+#include "http/http_server.h"
 #endif
 
 #define SOCK_ID_CLIENT 2
@@ -120,32 +127,54 @@ int main(void) {
   app_net_apply();
 #endif
 #endif
-
 #if CONFIG_APP_SCPI_TCP
+  LOG_INF("SCPI Start");
   start_scpi_tcp_server();
+#endif
+#if CONFIG_APP_SCPI_SERIAL
+  start_scpi_serial();
+  LOG_INF("SCPI Serial Start");
 #endif
 
 #if CONFIG_APP_LOG_NET
   log_net_start();
+  LOG_INF("Net Log Start");
+#endif
+#if CONFIG_APP_HTTP_SERVER
+  start_http_server();
+  LOG_INF("HTTP Server Start");
+#endif
+
+#if CONFIG_NET_HOSTNAME_ENABLE
+  LOG_INF("mDNS hostname: %s.local", net_hostname_get());
 #endif
 
 #if CONFIG_SHELL_BACKEND_TELNET
-  DNS_SD_REGISTER_TCP_SERVICE(telnet_sd, CONFIG_NET_HOSTNAME,
-                              "_shell-telnet", "local", DNS_SD_EMPTY_TXT,
+  LOG_INF("Adding Shell Service");
+  DNS_SD_REGISTER_TCP_SERVICE(telnet_sd, CONFIG_NET_HOSTNAME, "_shell-telnet",
+                              "local", DNS_SD_EMPTY_TXT,
                               CONFIG_SHELL_TELNET_PORT);
 #endif
 #if CONFIG_APP_SCPI_TCP
+  LOG_INF("Adding SCPI TCP Service");
   DNS_SD_REGISTER_TCP_SERVICE(scpi_sd, CONFIG_NET_HOSTNAME, "_scpi-raw",
                               "local", DNS_SD_EMPTY_TXT, CONFIG_APP_SCPI_PORT);
 #endif
 #if CONFIG_APP_LOG_NET
+  LOG_INF("Adding Logging Service");
   DNS_SD_REGISTER_TCP_SERVICE(log_sd, CONFIG_NET_HOSTNAME, "_log-tcp", "local",
                               DNS_SD_EMPTY_TXT, CONFIG_APP_LOG_NET_PORT);
+#endif
+#if CONFIG_APP_HTTP_SERVER
+  LOG_INF("Adding HTTP Service");
+  DNS_SD_REGISTER_TCP_SERVICE(http_sd, CONFIG_NET_HOSTNAME, "_http", "local",
+                              DNS_SD_EMPTY_TXT, CONFIG_APP_HTTP_PORT);
 #endif
 #if CONFIG_MCUMGR_TRANSPORT_UDP
   /* Advertise the SMP/mcumgr UDP endpoint so it is discoverable even when
    * the device has a DHCP address.
    * mcumgr --conntype udp --connstring <mdns-name>.local:1337 */
+  LOG_INF("Adding mcumgr Service");
   DNS_SD_REGISTER_UDP_SERVICE(mcumgr_sd, CONFIG_NET_HOSTNAME, "_mcumgr",
                               "local", DNS_SD_EMPTY_TXT,
                               CONFIG_MCUMGR_TRANSPORT_UDP_PORT);
