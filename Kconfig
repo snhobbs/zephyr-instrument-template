@@ -36,8 +36,23 @@ if APP_SCPI_TCP
 config APP_SCPI_PORT
 	int "SCPI server port"
 	default 5025
-	help 
+	help
 		Select 5025 for default scpi raw port.
+endif
+
+if APP_SCPI
+config APP_SCPI_COMPANY
+	string "SCPI manufacturer / company name"
+	default "Hobbs ElectroOptics"
+	help
+	  Returned as the manufacturer field in the *IDN? response.
+
+config APP_SCPI_BOARD_IDENTITY
+	string "SCPI instrument model / board identity"
+	default BOARD
+	help
+	  Returned as the model field in the *IDN? response.
+	  Defaults to the Zephyr board name (CONFIG_BOARD).
 endif
 
 config APP_BLINKY
@@ -80,7 +95,27 @@ config SAMPLE_LED_BRIGHTNESS
 
 endif
 
-config APP_RS485 
+config APP_LOG_NET
+	bool "Network log backend (TCP)"
+	default n
+	depends on NETWORKING
+	depends on NET_TCP
+	select NET_SOCKETS
+	select LOG
+	help
+	  Exposes the Zephyr log stream over a TCP server.
+	  A connected client receives formatted log output.
+	  When no client is connected, messages are silently dropped.
+
+if APP_LOG_NET
+config APP_LOG_NET_PORT
+	int "Log TCP server port"
+	default 5055
+	help
+	  TCP port the log backend listens on.
+endif
+
+config APP_RS485
 	bool "Half duplex RS-485 serial"
 	select UART_LINE_CTRL
 	default n

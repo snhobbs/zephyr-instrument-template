@@ -2,8 +2,8 @@
 
 #include "scpi/scpi.h"
 
-#define COMPANY "Hobbs ElectroOptics"
-#define BOARD_IDENTITY CONFIG_BOARD CONFIG_BOARD_REVISION
+#define COMPANY        CONFIG_APP_SCPI_COMPANY
+#define BOARD_IDENTITY CONFIG_APP_SCPI_BOARD_IDENTITY
 
 #ifdef __cplusplus
 extern "C" {

@@ -9,7 +9,6 @@ LOG_MODULE_REGISTER(led);
 
 #if CONFIG_APP_BLINKY_STRIP
 
-#include <errno.h>
 #include <string.h>
 #include <zephyr/drivers/led_strip.h>
 
@@ -21,61 +20,61 @@ LOG_MODULE_REGISTER(led);
 #error "led_strip alias missing chain_length — check board overlay"
 #endif
 
-#define RGB(_r, _g, _b) {.r = (_r), .g = (_g), .b = (_b)}
+static const struct device *const strip = DEVICE_DT_GET(STRIP_NODE);
+static struct led_rgb pixels[STRIP_NUM_PIXELS];
 
 static const struct led_rgb colors[] = {
-    RGB(CONFIG_SAMPLE_LED_BRIGHTNESS, 0x00, 0x00), /* red */
-    RGB(0x00, CONFIG_SAMPLE_LED_BRIGHTNESS, 0x00), /* green */
-    RGB(0x00, 0x00, CONFIG_SAMPLE_LED_BRIGHTNESS), /* blue */
+    {.r = CONFIG_SAMPLE_LED_BRIGHTNESS, .g = 0,                            .b = 0},
+    {.r = 0,                            .g = CONFIG_SAMPLE_LED_BRIGHTNESS, .b = 0},
+    {.r = 0,                            .g = 0,                            .b = CONFIG_SAMPLE_LED_BRIGHTNESS},
 };
-
-static struct led_rgb pixels[STRIP_NUM_PIXELS];
-static const struct device *const strip = DEVICE_DT_GET(STRIP_NODE);
+static const struct led_rgb off = {0};
 static size_t color;
+static bool lit;
 
-void setup_leds(void)
-{
-    if (device_is_ready(strip)) {
-        LOG_INF("Found LED strip device %s", strip->name);
-    } else {
-        LOG_ERR("LED strip device %s is not ready", strip->name);
-    }
+void setup_leds(void) {
+  if (device_is_ready(strip)) {
+    LOG_INF("Found LED strip device %s", strip->name);
+  } else {
+    LOG_ERR("LED strip device %s is not ready", strip->name);
+  }
 }
 
-void led_work_handler(struct k_work *work)
-{
-    ARG_UNUSED(work);
-    for (size_t cursor = 0; cursor < ARRAY_SIZE(pixels); cursor++) {
-        memset(&pixels, 0x00, sizeof(pixels));
-        memcpy(&pixels[cursor], &colors[color], sizeof(struct led_rgb));
-        const int rc = led_strip_update_rgb(strip, pixels, STRIP_NUM_PIXELS);
-        if (rc) {
-            LOG_ERR("couldn't update strip: %d", rc);
-        }
-    }
+void led_work_handler(struct k_work *work) {
+  ARG_UNUSED(work);
+  const struct led_rgb *px = lit ? &colors[color] : &off;
+  for (size_t i = 0; i < STRIP_NUM_PIXELS; i++) {
+    pixels[i] = *px;
+  }
+  const int rc = led_strip_update_rgb(strip, pixels, STRIP_NUM_PIXELS);
+  if (rc) {
+    LOG_ERR("couldn't update strip: %d", rc);
+  }
+  if (!lit) {
     color = (color + 1) % ARRAY_SIZE(colors);
+  }
+  lit = !lit;
 }
 
 #elif CONFIG_APP_BLINKY_GPIO
 
 #include <zephyr/drivers/gpio.h>
 
-static const struct gpio_dt_spec led = GPIO_DT_SPEC_GET(DT_ALIAS(led0), gpios);
+static const struct gpio_dt_spec led =
+    GPIO_DT_SPEC_GET(DT_CHOSEN(blinky_led), gpios);
 
-void setup_leds(void)
-{
-    if (!gpio_is_ready_dt(&led)) {
-        LOG_ERR("LED GPIO not ready");
-        return;
-    }
-    gpio_pin_configure_dt(&led, GPIO_OUTPUT_INACTIVE);
-    LOG_INF("LED GPIO ready");
+void setup_leds(void) {
+  if (!gpio_is_ready_dt(&led)) {
+    LOG_ERR("LED GPIO not ready");
+    return;
+  }
+  gpio_pin_configure_dt(&led, GPIO_OUTPUT_INACTIVE);
+  LOG_INF("LED GPIO ready");
 }
 
-void led_work_handler(struct k_work *work)
-{
-    ARG_UNUSED(work);
-    gpio_pin_toggle_dt(&led);
+void led_work_handler(struct k_work *work) {
+  ARG_UNUSED(work);
+  gpio_pin_toggle_dt(&led);
 }
 
 #endif

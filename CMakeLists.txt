@@ -12,7 +12,9 @@ set(EXTRA_CONF_FILE
     CACHE STRING "Zephyr configuration files")
 
 if(DEFINED SYSBUILD)
+  # In sysbuild (MCUboot) builds, enable MCUmgr base + OTA image management
   list(APPEND EXTRA_CONF_FILE
+       ${CMAKE_CURRENT_LIST_DIR}/confs/mcumgr.conf
        ${CMAKE_CURRENT_LIST_DIR}/confs/mcumgr_mcuboot.conf)
 endif()
 #
@@ -27,6 +29,7 @@ zephyr_library_sources_ifdef(CONFIG_APP_SCPI src/scpi/scpi_commands.c)
 zephyr_library_sources_ifdef(CONFIG_APP_SCPI_CONSOLE src/scpi/scpi_console.c)
 zephyr_library_sources_ifdef(CONFIG_APP_SCPI_TCP src/scpi/scpi_tcp.c)
 zephyr_library_sources_ifdef(CONFIG_SETTINGS src/settings.c)
+zephyr_library_sources_ifdef(CONFIG_APP_LOG_NET src/log_net.c)
 target_sources(app PRIVATE ${app_sources})
 
 target_compile_options(

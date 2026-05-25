@@ -1,9 +1,41 @@
 # Zephyr Based Test & Measurement Instrument Demo
 
-The RP2350 SOC is used as the primary example and uses USB-Ethernet for IP connectivity.
+Skeleton structure for a SCPI controlled instrument.
+
 Device specific features are kept to a minimum and sections can be enabled / disabled with Kconfig.
 
-_Note on USB Devices: In the RP2350 example I use the USB for all serial devices and as an ethernet device. When doing this make sure enough `CONFIG_USB_MAX_NUM_TRANSFERS` is large enough. Full-duplex devices require 2x the number of devices otherwise the transfers will quietly fail_
+## Supported / Tested SOCs
+
+- RP2350
+- MCXN947
+
+## Features
+
+- conf file centered project reduces the amount of unnecessarily cloned code
+- T2 project structure
+
+This focuses on exposing sensible settings and controls commonly used by instruments.
+
+- Non-volatile Settings & and interface to set them
+- SCPI control
+- Shell access
+- Logging
+- Blinky
+- DFU / Bootloader
+
+In a minimal device the shell and logging may be turned off with errors and control exclusively done with SCPI.
+
+In a larger device like the MCXN947 the configuration exposes all combination of controls.
+
+- Settings:
+  - SCPI, Shell, or MCUMgr. Depending on the type of setting. A factory calibration or key provisioning suggests using MCUMgr if available. For connectivity options it makes sense to use the TCP and serial Shell with some commands not exposed to the TCP shell, requiring physical access to the device.
+- SCPI control over USB-UART, UART, TCP, or console. Console can be used but conflicts with logging.
+- Shell over serial or TCP. Use command filtering to expose a command superset to the more trusted connection.
+- Logging over serial or TCP
+
+- Set IP address or operating mode
+- Calibration data
+- User settings
 
 ## Organization
 
@@ -143,6 +175,10 @@ These can be set directly from the shell or exposed selectively through SCPI.
 - Add an improved settings parser
 - Add an HTTP server with SCPI programming help and device information.
 - SCPI transport layers are not finished
+
+## RP2350
+
+_Note on USB Devices: In the RP2350 example I use the USB for all serial devices and as an ethernet device. When doing this make sure enough `CONFIG_USB_MAX_NUM_TRANSFERS` is large enough. Full-duplex devices require 2x the number of devices otherwise the transfers will quietly fail_
 
 ## Similar Projects
 

@@ -15,6 +15,11 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#if CONFIG_RETENTION_BOOT_MODE
+#include <zephyr/retention/bootmode.h>
+#include <zephyr/sys/reboot.h>
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -144,7 +149,15 @@ static scpi_result_t SCPI_Get_compile_date(scpi_t *context) {
   return SCPI_RES_OK;
 }
 
-static void set_dfu(void) {}
+/* Enter MCUboot DFU/serial-recovery mode via retention boot mode register.
+ * After reboot the board enters MCUboot's serial recovery (SMP over USB-CDC)
+ * and, if CONFIG_BOOT_USB_DFU_WAIT is set, also waits for dfu-util. */
+static void set_dfu(void) {
+#if CONFIG_RETENTION_BOOT_MODE
+  bootmode_set(BOOT_MODE_TYPE_BOOTLOADER);
+  sys_reboot(SYS_REBOOT_WARM);
+#endif
+}
 
 static scpi_result_t SCPI_Set_dfu(scpi_t *context) {
   static const scpi_choice_def_t dfu_code_[] = {{"BEEF", 0},
@@ -202,7 +215,6 @@ static scpi_result_t SCPI_Set_timing_params(scpi_t *context) {
   set_rc(values[1]);
   set_b(values[2]);
   set_m(values[3]);
-  printf("%f,%f,%f,%f\n", values[0], values[1], values[2], values[3]);
   return SCPI_RES_OK;
 }
 
@@ -274,7 +286,12 @@ static const scpi_command_t scpi_commands_table[] = {
     DEF_GET_COMMAND("HELP?", help),
 
     DEF_GET_COMMAND("DATE?", compile_date),
+    /* DFU / firmware update — reboots into MCUboot serial recovery + USB DFU.
+     * Both "DFU" (legacy) and "SYSTem:UPdate" are accepted.
+     * Requires the magic parameter "BEEF" as confirmation:
+     *   DFU BEEF      or      SYST:UPD BEEF  */
     DEF_SET_COMMAND("DFU", dfu),
+    DEF_SET_COMMAND("SYSTem:UPdate", dfu),
     DEF_GET_COMMAND("VTDR?", v3p6t),
     DEF_GET_COMMAND("IMON?", imon),
     DEF_GET_COMMAND("V5?", v5p0),

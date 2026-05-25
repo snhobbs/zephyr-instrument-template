@@ -3,7 +3,7 @@
 	chosen {
 		zephyr,console = &cdc_acm_uart0;
 		zephyr,shell-uart = &cdc_acm_uart1;
-		//zephyr,uart-mcumgr = &cdc_acm_uart2;
+		zephyr,uart-mcumgr = &cdc_acm_uart2;
 	};
 };
 
@@ -21,7 +21,7 @@ zephyr_udc0: &usbd {
 		label = "CDC_ACM_1";
 	};
 	cdc_acm_uart2: cdc_acm_uart2 {
-		status = "disabled";
+		status = "okay";
 		compatible = "zephyr,cdc-acm-uart";
 		label = "CDC_ACM_2";
 	};
