@@ -7,18 +7,35 @@ config APP_SCPI
 	default n
 
 config APP_SCPI_CONSOLE
-	bool "Enable SCPI Console"
+	bool "Enable SCPI Console backend"
 	depends on CONSOLE
 	depends on CONSOLE_SUBSYS
 	depends on UART_CONSOLE
 	depends on CONSOLE_GETCHAR
 	depends on !CONSOLE_GETLINE
+	depends on !LOG_BACKEND_UART
 	select APP_SCPI
 	default n
-	help 
-	  Enable scpi over console
+	help
+	  Expose SCPI over the Zephyr console (console_getchar / console_write).
+	  Only available when the UART console is NOT also used as a log backend
+	  (LOG_BACKEND_UART=n). When logging is needed, route it to a separate
+	  interface such as RTT, the network TCP log backend, or a USB CDC-ACM
+	  port, so the console UART remains free for SCPI traffic.
 
-
+config APP_SCPI_SERIAL
+	bool "Enable SCPI serial backend"
+	depends on UART_INTERRUPT_DRIVEN
+	select APP_SCPI
+	default n
+	help
+	  Expose SCPI over a serial port.  Works with any Zephyr UART device —
+	  hardware UART or USB CDC-ACM — through a single DT alias.  Both port
+	  types are driven identically; no special handling is applied to either.
+	  Requires a 'scpi-serial' devicetree alias, e.g. in your board overlay:
+	    / { aliases { scpi-serial = &uart1; }; };
+	  or for USB CDC-ACM:
+	    / { aliases { scpi-serial = &cdc_acm_uart0; }; };
 
 config APP_SCPI_TCP
 	bool "Enable scpi telnet server"
@@ -53,7 +70,70 @@ config APP_SCPI_BOARD_IDENTITY
 	help
 	  Returned as the model field in the *IDN? response.
 	  Defaults to the Zephyr board name (CONFIG_BOARD).
+
+config APP_SCPI_HELP_BUF_SIZE
+	int "SCPI help shell buffer size (bytes)"
+	default 8192
+	range 2048 65536
+	depends on SHELL
+	help
+	  Size of the stack-allocated buffer used by the "scpi_manual" shell
+	  command to render the Markdown command list at runtime.  Only
+	  relevant when CONFIG_SHELL is enabled; the HTTP server streams
+	  pre-built files from LittleFS and does not use this buffer.
+
 endif
+
+config APP_HTTP_SERVER
+	bool "Enable HTTP server with SCPI programming manual"
+	depends on APP_SCPI
+	depends on HTTP_SERVER
+	depends on NETWORKING
+	depends on NET_TCP
+	depends on FILE_SYSTEM
+	help
+	  Start a lightweight HTTP server that serves static files from a
+	  directory on the LittleFS partition (CONFIG_APP_HTTP_WWW_ROOT).
+	  The LittleFS image is produced by the CMake "lfs_image" target and
+	  flashed to storage_partition alongside the firmware.
+	  Files can also be uploaded at runtime via mcumgr (UDP port 1337):
+	    mcumgr --conntype udp --connstring <ip>:1337 \
+	        fs upload ./index.html /disk/www/index.html
+
+if APP_HTTP_SERVER
+
+config APP_HTTP_WWW_ROOT
+	string "LittleFS path for the www root directory"
+	default "/disk/www"
+	help
+	  Absolute path on the mounted LittleFS filesystem where the HTTP
+	  server looks for files.  GET / serves <www_root>/index.html;
+	  GET /foo.js serves <www_root>/foo.js, etc.
+
+config APP_HTTP_PORT
+	int "HTTP server port"
+	default 8080
+	help
+	  TCP port for the HTTP server.
+
+config APP_HTTP_MAX_CLIENTS
+	int "Maximum simultaneous HTTP clients"
+	default 2
+	range 1 8
+	help
+	  Maximum number of HTTP clients handled concurrently.
+	  Each client requires memory proportional to CONFIG_HTTP_SERVER_CLIENT_BUFFER_SIZE.
+
+config APP_HTTP_STARTUP_STACK_SIZE
+	int "HTTP server startup thread stack size (bytes)"
+	default 512
+	range 256 2048
+	help
+	  Stack size for the lightweight startup thread that waits for an IPv4
+	  address to be assigned before calling http_server_start().  This
+	  thread exits after the server starts; its stack is not retained.
+
+endif # APP_HTTP_SERVER
 
 config APP_BLINKY
 	bool "Enable blinky"
@@ -114,6 +194,111 @@ config APP_LOG_NET_PORT
 	help
 	  TCP port the log backend listens on.
 endif
+
+config APP_SHELL
+	bool "Enable Zephyr shell"
+	select SHELL
+	default n
+	help
+	  Enable the Zephyr shell with a UART backend. Provides kernel, device,
+	  sensor, flash, filesystem, settings, and stats commands.
+
+if APP_SHELL
+
+config APP_SHELL_TELNET
+	bool "Enable telnet shell backend"
+	depends on NETWORKING
+	depends on NET_TCP
+	select SHELL_BACKEND_TELNET
+	default n
+	help
+	  Expose the Zephyr shell over a TCP telnet connection on port 23.
+	  The device is reachable with:
+	    telnet <hostname>.local
+
+endif # APP_SHELL
+
+config APP_MCUMGR
+	bool "Enable MCU manager (SMP server)"
+	select MCUMGR
+	select NET_BUF
+	select ZCBOR
+	select BASE64
+	select CRC
+	default n
+	help
+	  Enable the SMP management server. Management groups (OS info, image
+	  upload, filesystem, settings, stats) are configured in
+	  confs/mcumgr.conf. At least one transport must be enabled.
+
+if APP_MCUMGR
+
+config APP_MCUMGR_TRANSPORT_SHELL
+	bool "MCUmgr shell transport"
+	depends on SHELL
+	select MCUMGR_TRANSPORT_SHELL
+	default y
+	help
+	  Run SMP over the Zephyr shell. Works through any active shell backend
+	  (UART, telnet, USB CDC-ACM). No dedicated port or extra stack needed —
+	  the shell connection doubles as the upgrade channel.
+	  Usage (via telnet): connect then run mcumgr commands in-session.
+	  Usage (via UART):
+	    mcumgr --conntype serial --connstring /dev/ttyACM0,baud=115200 image list
+
+config APP_MCUMGR_TRANSPORT_UDP
+	bool "MCUmgr UDP transport"
+	depends on NETWORKING
+	depends on NET_UDP
+	select MCUMGR_TRANSPORT_UDP
+	select MCUMGR_TRANSPORT_UDP_IPV4
+	default n
+	help
+	  Run SMP over a dedicated UDP socket (port 1337). Allows direct
+	  out-of-band access even when no shell session is open:
+	    mcumgr --conntype udp --connstring <hostname>.local:1337 image list
+	  Advertised via mDNS as _mcumgr._udp.
+
+endif # APP_MCUMGR
+
+config APP_TIME_SYNC
+	bool "SNTP time sync on boot"
+	depends on NETWORKING
+	depends on SNTP
+	default n
+	help
+	  Query an NTP server once after the network is ready and set
+	  CLOCK_REALTIME.  The server address is resolved via the DNS server
+	  provided by DHCP, so no static IP configuration is required.
+
+if APP_TIME_SYNC
+
+config APP_TIME_SYNC_SERVER
+	string "NTP server hostname"
+	default "pool.ntp.org"
+	help
+	  Hostname of the NTP server to query.  pool.ntp.org routes to a
+	  geographically close stratum-2 server and is appropriate for most
+	  deployments.
+
+config APP_TIME_SYNC_TIMEOUT_MS
+	int "SNTP query timeout (ms)"
+	default 5000
+	range 1000 30000
+	help
+	  How long to wait for an NTP response before giving up and continuing
+	  with the uncorrected system clock.
+
+config APP_TIME_SYNC_RETRY_DELAY_MS
+	int "Delay before retrying a failed SNTP query (ms)"
+	default 10000
+	range 1000 60000
+	help
+	  If the first SNTP query fails (e.g. DNS not ready yet), the module
+	  waits this long before trying again.  Retries continue indefinitely
+	  until a response is received.
+
+endif # APP_TIME_SYNC
 
 config APP_RS485
 	bool "Half duplex RS-485 serial"

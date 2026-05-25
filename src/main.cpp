@@ -68,6 +68,9 @@ void led_work_handler(struct k_work *work) {}
 #if CONFIG_APP_LOG_NET
 #include "log_net.h"
 #endif
+#if CONFIG_APP_TIME_SYNC
+#include "time_sync.h"
+#endif
 #if CONFIG_APP_HTTP_SERVER
 #include "http/http_server.h"
 #endif
@@ -105,6 +108,37 @@ SHELL_CMD_REGISTER(serial_recovery, NULL, "Serial recovery",
 #endif /* CONFIG_RETENTION_BOOT_MODE */
 extern struct shell_telnet *sh_telnet;
 
+/* DNS-SD service records — must be at file scope so the mDNS responder can
+ * iterate the .subsys.dns_sd linker section before main() runs.  Placing
+ * them inside main() as local statics works with today's GCC but is not
+ * guaranteed by the C++ standard. */
+#if CONFIG_APP_SCPI_TCP
+DNS_SD_REGISTER_TCP_SERVICE(scpi_sd, CONFIG_NET_HOSTNAME, "_scpi-raw", "local",
+                            DNS_SD_EMPTY_TXT, CONFIG_APP_SCPI_PORT);
+#endif
+#if CONFIG_APP_LOG_NET
+DNS_SD_REGISTER_TCP_SERVICE(log_sd, CONFIG_NET_HOSTNAME, "_log-tcp", "local",
+                            DNS_SD_EMPTY_TXT, CONFIG_APP_LOG_NET_PORT);
+
+#endif
+#if CONFIG_APP_HTTP_SERVER
+DNS_SD_REGISTER_TCP_SERVICE(http_sd, CONFIG_NET_HOSTNAME, "_http", "local",
+                            DNS_SD_EMPTY_TXT, CONFIG_APP_HTTP_PORT);
+#endif
+#if CONFIG_MCUMGR_TRANSPORT_UDP
+/* Advertise the SMP/mcumgr UDP endpoint so it is discoverable even when
+ * the device has a DHCP address.
+ * mcumgr --conntype udp --connstring <mdns-name>.local:1337 */
+DNS_SD_REGISTER_UDP_SERVICE(mcumgr_sd, CONFIG_NET_HOSTNAME, "_mcumgr", "local",
+                            DNS_SD_EMPTY_TXT, CONFIG_MCUMGR_TRANSPORT_UDP_PORT);
+#endif
+
+#if CONFIG_SHELL_BACKEND_TELNET
+DNS_SD_REGISTER_TCP_SERVICE(telnet_sd, CONFIG_NET_HOSTNAME, "_shell-telnet",
+                            "local", DNS_SD_EMPTY_TXT,
+                            CONFIG_SHELL_TELNET_PORT);
+#endif
+
 int main(void) {
 #if CONFIG_APP_BLINKY
   k_work_queue_start(&workq, workq_stack, K_THREAD_STACK_SIZEOF(workq_stack),
@@ -123,61 +157,48 @@ int main(void) {
   if (retval) {
     LOG_ERR("Settings init failed: %d", retval);
   }
-#if CONFIG_NETWORKING
+#endif
+
+  /* Apply network settings from NVS (DHCP or static IP).
+   * NET_CONFIG_AUTO_INIT may still be waiting for a DHCP lease in the
+   * background; app_net_apply() will skip net_dhcpv4_start() if a lease
+   * was already obtained, and will re-start DHCP if the init window timed
+   * out before the link came up. */
+#if CONFIG_SETTINGS && defined(CONFIG_NETWORKING)
   app_net_apply();
 #endif
-#endif
+
+  /* Start all network services immediately — do NOT block here for time sync.
+   * time_sync_sntp() loops until an NTP server responds, which requires a
+   * DHCP-provided DNS server.  Placing it before service startup would
+   * prevent SCPI/HTTP from ever binding if the NTP server is unreachable. */
 #if CONFIG_APP_SCPI_TCP
-  LOG_INF("SCPI Start");
+  LOG_INF("SCPI TCP Start");
   start_scpi_tcp_server();
 #endif
+
 #if CONFIG_APP_SCPI_SERIAL
-  start_scpi_serial();
   LOG_INF("SCPI Serial Start");
+  start_scpi_serial();
 #endif
 
 #if CONFIG_APP_LOG_NET
-  log_net_start();
   LOG_INF("Net Log Start");
+  log_net_start();
 #endif
 #if CONFIG_APP_HTTP_SERVER
-  start_http_server();
   LOG_INF("HTTP Server Start");
+  start_http_server();
 #endif
 
 #if CONFIG_NET_HOSTNAME_ENABLE
-  LOG_INF("mDNS hostname: %s.local", net_hostname_get());
+  LOG_INF("mDNS: %s.local", net_hostname_get());
 #endif
-
-#if CONFIG_SHELL_BACKEND_TELNET
-  LOG_INF("Adding Shell Service");
-  DNS_SD_REGISTER_TCP_SERVICE(telnet_sd, CONFIG_NET_HOSTNAME, "_shell-telnet",
-                              "local", DNS_SD_EMPTY_TXT,
-                              CONFIG_SHELL_TELNET_PORT);
-#endif
-#if CONFIG_APP_SCPI_TCP
-  LOG_INF("Adding SCPI TCP Service");
-  DNS_SD_REGISTER_TCP_SERVICE(scpi_sd, CONFIG_NET_HOSTNAME, "_scpi-raw",
-                              "local", DNS_SD_EMPTY_TXT, CONFIG_APP_SCPI_PORT);
-#endif
-#if CONFIG_APP_LOG_NET
-  LOG_INF("Adding Logging Service");
-  DNS_SD_REGISTER_TCP_SERVICE(log_sd, CONFIG_NET_HOSTNAME, "_log-tcp", "local",
-                              DNS_SD_EMPTY_TXT, CONFIG_APP_LOG_NET_PORT);
-#endif
-#if CONFIG_APP_HTTP_SERVER
-  LOG_INF("Adding HTTP Service");
-  DNS_SD_REGISTER_TCP_SERVICE(http_sd, CONFIG_NET_HOSTNAME, "_http", "local",
-                              DNS_SD_EMPTY_TXT, CONFIG_APP_HTTP_PORT);
-#endif
-#if CONFIG_MCUMGR_TRANSPORT_UDP
-  /* Advertise the SMP/mcumgr UDP endpoint so it is discoverable even when
-   * the device has a DHCP address.
-   * mcumgr --conntype udp --connstring <mdns-name>.local:1337 */
-  LOG_INF("Adding mcumgr Service");
-  DNS_SD_REGISTER_UDP_SERVICE(mcumgr_sd, CONFIG_NET_HOSTNAME, "_mcumgr",
-                              "local", DNS_SD_EMPTY_TXT,
-                              CONFIG_MCUMGR_TRANSPORT_UDP_PORT);
+  /* Sync the wall clock after all services are up.  This call blocks until
+   * NTP responds (retrying every CONFIG_APP_TIME_SYNC_RETRY_DELAY_MS ms),
+   * but at this point the device is already reachable over the network. */
+#if CONFIG_APP_TIME_SYNC
+  time_sync_sntp();
 #endif
 
   return 0;

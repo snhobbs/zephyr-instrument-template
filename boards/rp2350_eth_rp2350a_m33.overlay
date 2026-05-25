@@ -1,9 +1,9 @@
 #include <vendor/raspberrypi/rp2350-boot-mode-retention.dtsi>
+
 / {
 	chosen {
 		zephyr,console = &cdc_acm_uart0;
 		zephyr,shell-uart = &cdc_acm_uart1;
-		zephyr,uart-mcumgr = &cdc_acm_uart2;
 	};
 };
 
@@ -21,7 +21,7 @@ zephyr_udc0: &usbd {
 		label = "CDC_ACM_1";
 	};
 	cdc_acm_uart2: cdc_acm_uart2 {
-		status = "okay";
+		status = "disabled";
 		compatible = "zephyr,cdc-acm-uart";
 		label = "CDC_ACM_2";
 	};
@@ -36,6 +36,12 @@ zephyr_udc0: &usbd {
 	status = "okay";
 };
 
+/*
+ * RP2350 internal flash: storage_partition spans the remainder of flash
+ * after the MCUboot + app slots (~2.3 MB on a standard 4 MB layout).
+ * Mount the whole thing as a LittleFS disk at /disk.
+ * The settings file backend stores its data at /disk/settings.
+ */
 / {
 	fstab {
 		compatible = "zephyr,fstab";
@@ -47,7 +53,7 @@ zephyr_udc0: &usbd {
 			lookahead-size = <256>;
 			block-cycles = <512>;
 			partition = <&storage_partition>;
-			mount-point = "/lfs";
+			mount-point = "/disk";
 			automount;
 		};
 	};

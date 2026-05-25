@@ -11,10 +11,10 @@
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/printk.h>
 
-/* CONFIG_SETTINGS_FILE: the LittleFS filesystem is automounted at /lfs by the
- * fstab node in the board overlay (zephyr,fstab,littlefs with automount).
- * CONFIG_SETTINGS_FILE_PATH="/lfs/settings" points the backend at that mount,
- * so no manual fs_mount() is required here.
+/* CONFIG_SETTINGS_FILE: LittleFS is automounted at /disk by the fstab node
+ * in the board overlay (zephyr,fstab,littlefs with automount).
+ * CONFIG_SETTINGS_FILE_PATH="/disk/settings" points the backend at that
+ * volume, so no manual fs_mount() is required here.
  */
 
 #if defined(CONFIG_NETWORKING)
@@ -259,8 +259,28 @@ start_dhcp:
   net_mgmt_init_event_callback(&dhcp_cb, on_dhcp_bound,
                                 NET_EVENT_IPV4_DHCP_BOUND);
   net_mgmt_add_event_callback(&dhcp_cb);
-  net_dhcpv4_start(iface);
-  printk("DHCPv4 started\n");
+
+  /* NET_CONFIG_AUTO_INIT may have already obtained a lease before main()
+   * ran.  Only (re-)start DHCP if the interface has no address yet — this
+   * handles the case where the init window timed out before the link came
+   * up, without disturbing an existing lease. */
+  bool has_addr = false;
+  struct net_if_ipv4 *ipv4 = iface->config.ip.ipv4;
+  if (ipv4) {
+    for (int i = 0; i < NET_IF_MAX_IPV4_ADDR; i++) {
+      if (ipv4->unicast[i].ipv4.is_used) {
+        has_addr = true;
+        break;
+      }
+    }
+  }
+
+  if (!has_addr) {
+    net_dhcpv4_start(iface);
+    printk("DHCPv4 started\n");
+  } else {
+    printk("DHCPv4 lease already active — skipping restart\n");
+  }
 #else
   printk("app_net_apply: DHCP mode requested but CONFIG_NET_DHCPV4 not enabled\n");
   return -ENOTSUP;

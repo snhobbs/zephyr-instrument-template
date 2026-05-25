@@ -14,30 +14,38 @@
 	uart0: uart {
 		status = "okay";
 		compatible = "zephyr,native-pty-uart";
-		/* Dummy current-speed entry to comply with serial
-		 * DTS binding
-		 */
 		current-speed = <115200>;
 	};
 
 	uart1: uart_1 {
 		status = "okay";
 		compatible = "zephyr,native-pty-uart";
-		/* Dummy current-speed entry to comply with serial
-		 * DTS binding
-		 */
 		current-speed = <0>;
 	};
+
 	uart2: uart_2 {
 		status = "okay";
 		compatible = "zephyr,native-pty-uart";
-		/* Dummy current-speed entry to comply with serial
-		 * DTS binding
-		 */
 		current-speed = <0>;
 	};
 };
 
+/*
+ * The native_sim flash simulator is 2 MB.  The MCUboot partition table
+ * occupies the first 1 MB (ends at 0x0FFFFF); the storage_partition is
+ * only 16 KB there — too small for a useful LittleFS disk.
+ *
+ * Add a 1 MB disk_partition in the unused upper half (0x100000–0x1FFFFF)
+ * and mount it at /disk.  The settings file backend stores at /disk/settings.
+ */
+&flash0 {
+	partitions {
+		disk_partition: partition@100000 {
+			label = "disk";
+			reg = <0x100000 DT_SIZE_M(1)>;
+		};
+	};
+};
 
 / {
 	fstab {
@@ -49,8 +57,8 @@
 			cache-size = <256>;
 			lookahead-size = <256>;
 			block-cycles = <512>;
-			partition = <&storage_partition>;
-			mount-point = "/lfs";
+			partition = <&disk_partition>;
+			mount-point = "/disk";
 			automount;
 		};
 	};

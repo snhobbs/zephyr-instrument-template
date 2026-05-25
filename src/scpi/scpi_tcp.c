@@ -1,5 +1,6 @@
 #include "scpi_tcp.h"
 #include "scpi_commands.h"
+#include <scpi/scpi.h>
 #include <string.h>
 #include <zephyr/app_version.h>
 #include <zephyr/kernel.h>
@@ -12,7 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-size_t SCPI_Write(scpi_t *context, const char *data, size_t len) {
+static size_t SCPI_Write(scpi_t *context, const char *data, size_t len) {
   if (context->user_context != NULL) {
     int client = *(int *)context->user_context;
     return zsock_send(client, data, len, 0);
@@ -20,13 +21,13 @@ size_t SCPI_Write(scpi_t *context, const char *data, size_t len) {
   return 0;
 }
 
-int SCPI_Error(scpi_t *context, int_fast16_t err) {
+static int SCPI_Error(scpi_t *context, int_fast16_t err) {
   (void)context;
   printk("**ERROR: %d, \"%s\"\r\n", (int16_t)err, SCPI_ErrorTranslate(err));
   return 0;
 }
 
-scpi_result_t SCPI_Control(scpi_t *context, scpi_ctrl_name_t ctrl,
+static scpi_result_t SCPI_Control(scpi_t *context, scpi_ctrl_name_t ctrl,
                            scpi_reg_val_t val) {
   (void)context;
   if (SCPI_CTRL_SRQ == ctrl) {
@@ -86,7 +87,7 @@ static void run_scpi_tcp_server(void) {
 
   memset(&addr, 0, sizeof(addr));
   addr.sin_family = AF_INET;
-  addr.sin_port = htons(TCP_SERVER_PORT);
+  addr.sin_port = htons(CONFIG_APP_SCPI_PORT);
   addr.sin_addr.s_addr = htonl(INADDR_ANY);
 
   if (zsock_bind(sock, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
@@ -101,7 +102,7 @@ static void run_scpi_tcp_server(void) {
     return;
   }
 
-  printk("SCPI TCP server listening on port %d\n", TCP_SERVER_PORT);
+  printk("SCPI TCP server listening on port %d\n", CONFIG_APP_SCPI_PORT);
 
   while (1) {
     client = zsock_accept(sock, NULL, NULL);

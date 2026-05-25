@@ -2,7 +2,7 @@
 	chosen {
 		zephyr,console = &cdc_acm_uart0;
 		zephyr,shell-uart = &cdc_acm_uart1;
-		zephyr,uart-mcumgr = &cdc_acm_uart2;
+		scpi-serial = &cdc_acm_uart2;
 		blinky_led = &blue_led;
 	};
 };
@@ -30,8 +30,12 @@
 	};
 };
 
-
-
+/*
+ * External QSPI flash: W25Q64JVSSIQ, 8 MB.
+ * The upstream DTSI defines one storage_partition spanning all 8 MB.
+ * We mount the whole thing as a LittleFS disk at /disk.
+ * The settings file backend stores its data at /disk/settings.
+ */
 / {
 	fstab {
 		compatible = "zephyr,fstab";
@@ -43,7 +47,7 @@
 			lookahead-size = <256>;
 			block-cycles = <512>;
 			partition = <&storage_partition>;
-			mount-point = "/settings";
+			mount-point = "/disk";
 			automount;
 		};
 	};
