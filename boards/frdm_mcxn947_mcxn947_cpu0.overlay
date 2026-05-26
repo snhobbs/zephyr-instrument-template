@@ -3,6 +3,7 @@
 		zephyr,console = &cdc_acm_uart0;
 		zephyr,shell-uart = &cdc_acm_uart1;
 		scpi-serial = &cdc_acm_uart2;
+		tcp-uart = &cdc_acm_uart3;
 		blinky_led = &blue_led;
 	};
 };
@@ -32,6 +33,11 @@
 		status = "okay";
 		compatible = "zephyr,cdc-acm-uart";
 		label = "CDC_ACM_2";
+	};
+	cdc_acm_uart3: cdc_acm_uart3 {
+		status = "okay";
+		compatible = "zephyr,cdc-acm-uart";
+		label = "CDC_ACM_3";
 	};
 };
 

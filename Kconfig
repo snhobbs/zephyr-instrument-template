@@ -37,16 +37,31 @@ config APP_SCPI_SERIAL
 	  or for USB CDC-ACM:
 	    / { aliases { scpi-serial = &cdc_acm_uart0; }; };
 
+config APP_SCPI_USBTMC
+	bool "Enable SCPI USB TMC (USBTMC/USB488) backend"
+	default n
+	depends on USB_DEVICE_STACK_NEXT
+	select USBD_TMC
+	select APP_SCPI
+	help
+	  Expose SCPI over the USB Test and Measurement Class (USBTMC) with
+	  the USB488 subclass.  The device enumerates as a USBTMC instrument
+	  and is compatible with any VISA-capable host application (NI-VISA,
+	  python-usbtmc, the Linux usbtmc kernel driver, etc.).
+
+	  Requires CONFIG_USB_DEVICE_STACK_NEXT=y and an appropriate board
+	  overlay (see boards/<board>.overlay for the udc0 configuration).
+
 config APP_SCPI_TCP
 	bool "Enable scpi telnet server"
 	default n
-	help 
-		Enable echo server 
+	help
+		Enable echo server
 	depends on NETWORKING
 	depends on NET_TCP
 	depends on NET_IPV4 || NET_IPV6
+	depends on NET_SOCKETS
 	select NET_SOCKETS_SERVICE
-	select NET_SOCKETS
 	select APP_SCPI
 
 if APP_SCPI_TCP
@@ -180,7 +195,8 @@ config APP_LOG_NET
 	default n
 	depends on NETWORKING
 	depends on NET_TCP
-	select NET_SOCKETS
+	depends on NET_IPV4 || NET_IPV6
+	depends on NET_SOCKETS
 	select LOG
 	help
 	  Exposes the Zephyr log stream over a TCP server.
@@ -194,6 +210,35 @@ config APP_LOG_NET_PORT
 	help
 	  TCP port the log backend listens on.
 endif
+
+config APP_TCP_UART
+	bool "TCP-to-UART passthrough server"
+	default n
+	depends on NETWORKING
+	depends on NET_TCP
+	depends on NET_IPV4 || NET_IPV6
+	depends on UART_INTERRUPT_DRIVEN
+	depends on NET_SOCKETS
+	help
+	  Start a raw TCP server that bridges one TCP client to a UART device.
+	  All bytes received from the TCP client are forwarded byte-for-byte to
+	  UART TX; all bytes received on UART RX are forwarded to the TCP client.
+	  No protocol processing is performed.
+	  Requires a 'tcp-uart' devicetree chosen node, e.g.:
+	    / { chosen { tcp-uart = &uart1; }; };
+	  or for USB CDC-ACM:
+	    / { chosen { tcp-uart = &cdc_acm_uart3; }; };
+
+if APP_TCP_UART
+config APP_TCP_UART_PORT
+	int "TCP-UART server port"
+	default 4000
+	help
+	  TCP port the passthrough server listens on.
+	  Port 4000 is a common choice for raw TCP/UART bridges.
+	  Port 2217 is used by RFC 2217 (COM Port Control over Telnet)
+	  compatible clients such as ser2net.
+endif # APP_TCP_UART
 
 config APP_SHELL
 	bool "Enable Zephyr shell"
@@ -339,6 +384,38 @@ config APP_USB_PRODUCT
 	help
 	  Product string shown by the host OS.  Set a board-specific value
 	  in boards/<board>.conf.
+
+config USBD_TMC
+	bool "USB Test and Measurement Class (USBTMC) driver"
+	default n
+	depends on USB_DEVICE_STACK_NEXT
+	help
+	  Enable the application-level USBTMC / USB488 class driver
+	  (src/usb/usbd_tmc.c).  A single interface with two bulk endpoints
+	  (Bulk-OUT and Bulk-IN) is presented to the host.
+
+	  The class is automatically included by usbd_register_all_classes()
+	  when CONFIG_USB_DEVICE_STACK_NEXT=y; no extra init call is needed.
+
+if USBD_TMC
+
+config USBD_TMC_LOG_LEVEL
+	int "USBTMC driver log level"
+	default 3
+	range 0 4
+	help
+	  Log level for the USBTMC class driver (src/usb/usbd_tmc.c).
+	  0=off, 1=error, 2=warning, 3=info, 4=debug.
+
+config USBD_TMC_RX_BUF_SIZE
+	int "USBTMC Bulk-OUT ring buffer size (bytes)"
+	default 512
+	range 64 4096
+	help
+	  Size of the ring buffer used to accumulate incoming USBTMC payload
+	  bytes before they are handed to the application callback.
+
+endif # USBD_TMC
 
 config APP_RS485
 	bool "Half duplex RS-485 serial"

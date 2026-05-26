@@ -79,8 +79,12 @@ static void fix_code_triple(struct usbd_context *ctx,
 	if (IS_ENABLED(CONFIG_USBD_CDC_ACM_CLASS) ||
 	    IS_ENABLED(CONFIG_USBD_CDC_ECM_CLASS) ||
 	    IS_ENABLED(CONFIG_USBD_CDC_NCM_CLASS)) {
+		/* CDC class needs the IAD "Miscellaneous" code triple */
 		usbd_device_set_code_triple(ctx, speed,
 					    USB_BCC_MISCELLANEOUS, 0x02, 0x01);
+	} else if (IS_ENABLED(CONFIG_USBD_TMC)) {
+		/* USBTMC: bDeviceClass = 0x00 (defined at interface level) */
+		usbd_device_set_code_triple(ctx, speed, 0, 0, 0);
 	} else {
 		usbd_device_set_code_triple(ctx, speed, 0, 0, 0);
 	}

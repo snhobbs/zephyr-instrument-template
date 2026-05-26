@@ -10,6 +10,7 @@
 		zephyr,shell-uart = &uart1;
 		zephyr,console = &uart2;
 		scpi-serial = &uart3;
+		tcp-uart = &uart4;
 	};
 
 	uart0: uart {
@@ -31,6 +32,12 @@
 	};
 
 	uart3: uart_3 {
+		status = "okay";
+		compatible = "zephyr,native-pty-uart";
+		current-speed = <0>;
+	};
+
+	uart4: uart_4 {
 		status = "okay";
 		compatible = "zephyr,native-pty-uart";
 		current-speed = <0>;

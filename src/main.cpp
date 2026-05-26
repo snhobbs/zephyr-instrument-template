@@ -65,8 +65,14 @@ void led_work_handler(struct k_work *work) {}
 #if defined(CONFIG_APP_SCPI_SERIAL)
 #include "scpi/scpi_serial.h"
 #endif
+#if defined(CONFIG_APP_SCPI_USBTMC)
+#include "scpi/scpi_usbtmc.h"
+#endif
 #if CONFIG_APP_LOG_NET
 #include "log_net.h"
+#endif
+#if CONFIG_APP_TCP_UART
+#include "uart_tcp/uart_tcp.h"
 #endif
 #if CONFIG_APP_TIME_SYNC
 #include "time_sync.h"
@@ -141,6 +147,11 @@ DNS_SD_REGISTER_TCP_SERVICE(telnet_sd, CONFIG_NET_HOSTNAME, "_shell-telnet",
                             "local", DNS_SD_EMPTY_TXT,
                             CONFIG_SHELL_TELNET_PORT);
 #endif
+#if CONFIG_APP_TCP_UART
+DNS_SD_REGISTER_TCP_SERVICE(uart_tcp_sd, CONFIG_NET_HOSTNAME, "_uart-tcp",
+                            "local", DNS_SD_EMPTY_TXT,
+                            CONFIG_APP_TCP_UART_PORT);
+#endif
 
 int main(void) {
 #if CONFIG_USB_DEVICE_STACK_NEXT
@@ -194,9 +205,19 @@ int main(void) {
   start_scpi_serial();
 #endif
 
+#if CONFIG_APP_SCPI_USBTMC
+  LOG_INF("SCPI USB TMC Start");
+  start_scpi_usbtmc();
+#endif
+
 #if CONFIG_APP_LOG_NET
   LOG_INF("Net Log Start");
   log_net_start();
+#endif
+
+#if CONFIG_APP_TCP_UART
+  LOG_INF("TCP-UART Start");
+  tcp_uart_start();
 #endif
 
 #if CONFIG_APP_HTTP_SERVER
