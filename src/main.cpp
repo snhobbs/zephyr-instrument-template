@@ -125,15 +125,18 @@ extern struct shell_telnet *sh_telnet;
 DNS_SD_REGISTER_TCP_SERVICE(scpi_sd, CONFIG_NET_HOSTNAME, "_scpi-raw", "local",
                             DNS_SD_EMPTY_TXT, CONFIG_APP_SCPI_PORT);
 #endif
+
 #if CONFIG_APP_LOG_NET
 DNS_SD_REGISTER_TCP_SERVICE(log_sd, CONFIG_NET_HOSTNAME, "_log-tcp", "local",
                             DNS_SD_EMPTY_TXT, CONFIG_APP_LOG_NET_PORT);
 
 #endif
+
 #if CONFIG_APP_HTTP_SERVER
 DNS_SD_REGISTER_TCP_SERVICE(http_sd, CONFIG_NET_HOSTNAME, "_http", "local",
                             DNS_SD_EMPTY_TXT, CONFIG_APP_HTTP_PORT);
 #endif
+
 #if CONFIG_MCUMGR_TRANSPORT_UDP
 /* Advertise the SMP/mcumgr UDP endpoint so it is discoverable even when
  * the device has a DHCP address.
@@ -147,6 +150,7 @@ DNS_SD_REGISTER_TCP_SERVICE(telnet_sd, CONFIG_NET_HOSTNAME, "_shell-telnet",
                             "local", DNS_SD_EMPTY_TXT,
                             CONFIG_SHELL_TELNET_PORT);
 #endif
+
 #if CONFIG_APP_TCP_UART
 DNS_SD_REGISTER_TCP_SERVICE(uart_tcp_sd, CONFIG_NET_HOSTNAME, "_uart-tcp",
                             "local", DNS_SD_EMPTY_TXT,

@@ -12,20 +12,30 @@ int app_settings_init(void);
  * Must be called after app_settings_init() (i.e. after settings_load()).
  * Reads the stored app/net/mode key and either starts DHCPv4 or
  * configures the stored static address (app/net/ip, gw, nm).
- *
- * To persist a new mode at runtime via the shell:
- *   settings write string app/net/mode dhcp
- *   settings write string app/net/mode static
- *   settings write string app/net/ip   192.168.7.2
- *   settings write string app/net/gw   192.168.7.1
- *   settings write string app/net/nm   255.255.255.0
- *
- * Or from C code:
- *   settings_save_one("app/net/mode", "static", strlen("static"));
- *   settings_save_one("app/net/ip",   "10.0.0.5", strlen("10.0.0.5"));
  */
 int app_net_apply(void);
-#endif
+
+/**
+ * @brief Tear down the current network config and re-apply from settings.
+ *
+ * Stops any running DHCPv4 client, removes all unicast addresses, then
+ * calls app_net_apply(). Use this after changing settings at runtime so
+ * the interface transitions cleanly (e.g. static → DHCP, or new static IP).
+ */
+int app_net_reapply(void);
+
+/* --- Getters (read current in-memory values) --- */
+const char *app_net_get_mode(void);
+const char *app_net_get_ip(void);
+const char *app_net_get_gw(void);
+const char *app_net_get_nm(void);
+
+/* --- Setters (update in-memory value AND persist via settings_save_one) --- */
+int app_net_set_mode(const char *mode); /* "dhcp" or "static" */
+int app_net_set_ip(const char *ip);
+int app_net_set_gw(const char *gw);
+int app_net_set_nm(const char *nm);
+#endif /* CONFIG_NETWORKING */
 
 #ifdef __cplusplus
 }

@@ -1,11 +1,42 @@
+#include <nxp/mcx/MCXN947VDF-pinctrl.h>
+
 / {
 	chosen {
 		zephyr,console = &cdc_acm_uart0;
 		zephyr,shell-uart = &cdc_acm_uart1;
 		scpi-serial = &cdc_acm_uart2;
-		tcp-uart = &cdc_acm_uart3;
+		tcp-uart = &flexcomm5_lpuart5;
 		blinky_led = &blue_led;
 	};
+};
+
+&pinctrl {
+pinmux_flexcomm5_lpuart: pinmux_flexcomm5_lpuart {
+	group0 {
+		/* RX */
+		pinmux = <FC5_P0_PIO1_16>;
+		slew-rate = "fast";
+		drive-strength = "low";
+		input-enable;
+	};
+	group1 {
+		/* TX */
+		pinmux = <FC5_P1_PIO1_17>;
+		slew-rate = "fast"; 
+		drive-strength = "low";
+	};
+};
+};
+
+&flexcomm5 {
+    status = "okay";
+};
+
+&flexcomm5_lpuart5 {
+    status = "okay";
+    current-speed = <115200>;
+    pinctrl-0 = <&pinmux_flexcomm5_lpuart>;
+    pinctrl-names = "default";
 };
 
 /*
@@ -35,7 +66,7 @@
 		label = "CDC_ACM_2";
 	};
 	cdc_acm_uart3: cdc_acm_uart3 {
-		status = "okay";
+		status = "disabled";
 		compatible = "zephyr,cdc-acm-uart";
 		label = "CDC_ACM_3";
 	};
