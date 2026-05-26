@@ -186,6 +186,7 @@ int main(void) {
   LOG_INF("Net Log Start");
   log_net_start();
 #endif
+
 #if CONFIG_APP_HTTP_SERVER
   LOG_INF("HTTP Server Start");
   start_http_server();

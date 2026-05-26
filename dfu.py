@@ -23,7 +23,7 @@ import click
 
 DEFAULT_HOST = "zephyr-instrument.local"
 DEFAULT_PORT = 1337
-DEFAULT_BAUD = 9600
+DEFAULT_BAUD = 115200
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -179,14 +179,21 @@ def cli() -> None:
 def serial(port: str | None, baud: int, image_path: Path | None) -> None:
     """Flash over UART/shell-SMP (CONFIG_MCUMGR_TRANSPORT_SHELL=y).
 
-    PORT defaults to the first /dev/ttyACM* or /dev/ttyUSB* device found.
+    PORT defaults to auto-detected shell port (SMP ping probe across ACM*).
+    When auto-detection fails it falls back to ACM1, which is the shell port
+    by convention for this project (3 CDC-ACM devices):
+
+    \b
+      ACM0  console / log output   (zephyr,console)
+      ACM1  shell + SMP/mcumgr     (zephyr,shell-uart)  ← DFU port
+      ACM2  SCPI serial            (scpi-serial)
 
     \b
     Examples:
       dfu.py serial
-      dfu.py serial /dev/ttyACM0
-      dfu.py serial /dev/ttyACM0 --baud 115200
-      dfu.py serial /dev/ttyACM0 --image build/.../zephyr.signed.bin
+      dfu.py serial /dev/ttyACM1
+      dfu.py serial /dev/ttyACM1 --baud 115200
+      dfu.py serial /dev/ttyACM1 --image build/.../zephyr.signed.bin
     """
     _require_mcumgr()
 
@@ -198,10 +205,38 @@ def serial(port: str | None, baud: int, image_path: Path | None) -> None:
         if not candidates:
             raise click.ClickException(
                 "No serial port found. Pass PORT explicitly.\n"
-                "  e.g.  dfu.py serial /dev/ttyACM0"
+                "  e.g.  dfu.py serial /dev/ttyACM1\n\n"
+                "  Port mapping for this project (3 CDC-ACM devices):\n"
+                "    ACM0 = console / log output   (zephyr,console)\n"
+                "    ACM1 = shell + SMP/mcumgr     (zephyr,shell-uart)  ← use this\n"
+                "    ACM2 = SCPI serial             (scpi-serial)"
             )
-        port = str(candidates[0])
-        click.echo(f"note: auto-selected port {port} (pass explicitly to override)")
+        # Probe each candidate with an SMP echo to find the shell port.
+        # ACM0 is the console (log output) and will not respond to SMP.
+        probed = None
+        base_probe = [MCUMGR, "--conntype", "serial"]
+        for candidate in candidates:
+            cs = f"{candidate},baud={baud}"
+            result = subprocess.run(
+                base_probe + ["--connstring", cs, "echo", "probe"],
+                capture_output=True,
+                timeout=3,
+            )
+            if result.returncode == 0:
+                probed = str(candidate)
+                break
+        if probed:
+            port = probed
+            click.echo(f"note: auto-selected shell port {port} (pass explicitly to override)")
+        else:
+            # Fall back to the second ACM device (ACM1 is the shell by convention)
+            port = str(candidates[1]) if len(candidates) > 1 else str(candidates[0])
+            click.secho(
+                f"  warning: SMP ping failed on all ports; defaulting to {port}.\n"
+                "           Pass PORT explicitly if this is wrong.\n"
+                "           For this project the shell/SMP port is usually ACM1.",
+                fg="yellow",
+            )
     elif not Path(port).is_char_device():
         raise click.ClickException(f"'{port}' is not a character device.")
 
@@ -276,6 +311,63 @@ def ip(host: str | None, port: int, image_path: Path | None) -> None:
     click.echo(f"  Size   : {image.stat().st_size / 1024:.1f} KiB")
 
     _run_dfu("udp", connstring, image)
+
+
+# ── confirm ────────────────────────────────────────────────────────────────
+
+
+@cli.command()
+@click.argument("host", required=False)
+@click.option(
+    "--port",
+    "-p",
+    default=DEFAULT_PORT,
+    show_default=True,
+    help="UDP port.",
+)
+def confirm(host: str | None, port: int) -> None:
+    """Confirm the running image over UDP so MCUboot does not roll back.
+
+    Must be called after a successful 'dfu.py ip' upload and reboot while the
+    new image is still live.  Marks the active image as permanently confirmed.
+
+    HOST may include a port suffix (e.g. 10.23.23.195:1337).
+
+    \b
+    NOTE: mcumgr serial confirm is unreliable on Zephyr 4.x (SMP v2).
+          UDP is used here because it is already proven working.
+
+    \b
+    Examples:
+      dfu.py confirm
+      dfu.py confirm 10.23.23.195
+      dfu.py confirm zephyr-instrument.local
+    """
+    _require_mcumgr()
+
+    resolved_host = host or DEFAULT_HOST
+    if ":" in resolved_host:
+        resolved_host, port_str = resolved_host.rsplit(":", 1)
+        port = int(port_str)
+    connstring = f"{resolved_host}:{port}"
+
+    click.echo("╔══════════════════════════════════════╗")
+    click.echo("║        MCUmgr Image Confirm           ║")
+    click.echo("╚══════════════════════════════════════╝")
+    click.echo(f"  Target : {connstring}")
+
+    base_cmd = [MCUMGR, "--conntype", "udp", "--connstring", connstring]
+
+    click.echo("\n── 1/2  Confirming active image ─────────────────")
+    _run(base_cmd + ["image", "confirm"])
+    click.secho("  ok", fg="green")
+
+    click.echo("\n── 2/2  Image list ──────────────────────────────")
+    img_list = _run(base_cmd + ["image", "list"], capture=True)
+    click.echo(img_list.rstrip())
+
+    click.echo()
+    click.secho("✓  Image confirmed. MCUboot will not roll back on next reset.", fg="green")
 
 
 # ---------------------------------------------------------------------------
