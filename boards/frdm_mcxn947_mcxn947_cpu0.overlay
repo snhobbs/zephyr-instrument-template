@@ -7,7 +7,17 @@
 	};
 };
 
-&usb1 {
+/*
+ * USB CDC-ACM UARTs — three virtual serial ports:
+ *   ACM0  zephyr,console   (log output)
+ *   ACM1  zephyr,shell-uart + SMP/mcumgr
+ *   ACM2  scpi-serial
+ *
+ * &zephyr_udc0 is an alias for &usb1 defined in the board DTSI:
+ *   zephyr_udc0: &usb1 { ... }
+ * Using &zephyr_udc0 is the convention for the new USB_DEVICE_STACK_NEXT.
+ */
+&zephyr_udc0 {
 	cdc_acm_uart0: cdc_acm_uart0 {
 		status = "okay";
 		compatible = "zephyr,cdc-acm-uart";
@@ -22,11 +32,6 @@
 		status = "okay";
 		compatible = "zephyr,cdc-acm-uart";
 		label = "CDC_ACM_2";
-	};
-	cdc_ecm_eth0: cdc_ecm_eth0 {
-		status = "disabled";
-		compatible = "zephyr,cdc-ecm-ethernet";
-		remote-mac-address = "00005e005301";
 	};
 };
 

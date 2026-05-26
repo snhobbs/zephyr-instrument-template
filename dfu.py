@@ -229,8 +229,14 @@ def serial(port: str | None, baud: int, image_path: Path | None) -> None:
             port = probed
             click.echo(f"note: auto-selected shell port {port} (pass explicitly to override)")
         else:
-            # Fall back to the second ACM device (ACM1 is the shell by convention)
-            port = str(candidates[1]) if len(candidates) > 1 else str(candidates[0])
+            # Fall back by name: prefer /dev/ttyACM1 (the shell port by convention).
+            # Index-based fallback (candidates[1]) is wrong when ACM1 is absent and
+            # ACM0 + ACM2 enumerate — candidates[1] would be the SCPI port (ACM2).
+            acm1 = Path("/dev/ttyACM1")
+            if acm1 in candidates:
+                port = str(acm1)
+            else:
+                port = str(candidates[0])
             click.secho(
                 f"  warning: SMP ping failed on all ports; defaulting to {port}.\n"
                 "           Pass PORT explicitly if this is wrong.\n"

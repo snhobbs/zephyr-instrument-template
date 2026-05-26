@@ -74,6 +74,9 @@ void led_work_handler(struct k_work *work) {}
 #if CONFIG_APP_HTTP_SERVER
 #include "http/http_server.h"
 #endif
+#if CONFIG_USB_DEVICE_STACK_NEXT
+#include "usb/usbd_init.h"
+#endif
 
 #define SOCK_ID_CLIENT 2
 #define BINDESC_ID_APP_VERSION_STRING APP_VERSION
@@ -140,6 +143,15 @@ DNS_SD_REGISTER_TCP_SERVICE(telnet_sd, CONFIG_NET_HOSTNAME, "_shell-telnet",
 #endif
 
 int main(void) {
+#if CONFIG_USB_DEVICE_STACK_NEXT
+  /* Initialise USB before any service that depends on CDC-ACM UARTs
+   * (console, shell, SCPI serial).  On VBUS-capable controllers the
+   * message callback will call usbd_enable() when the cable is inserted. */
+  if (app_usbd_init()) {
+    LOG_ERR("USB init failed — CDC-ACM services may not be available");
+  }
+#endif
+
 #if CONFIG_APP_BLINKY
   k_work_queue_start(&workq, workq_stack, K_THREAD_STACK_SIZEOF(workq_stack),
                      WORKQ_PRIORITY, NULL);

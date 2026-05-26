@@ -300,11 +300,51 @@ config APP_TIME_SYNC_RETRY_DELAY_MS
 
 endif # APP_TIME_SYNC
 
+config APP_NATIVE_SIM_HAS_FLASH_LOAD_OFFSET
+	bool
+	default y if BOARD_NATIVE_SIM
+	select HAS_FLASH_LOAD_OFFSET if BOARD_NATIVE_SIM
+	help
+	  On native_sim the POSIX arch never sets HAS_FLASH_LOAD_OFFSET (that
+	  flag is ARM-specific). BOOTLOADER_MCUBOOT selects USE_DT_CODE_PARTITION
+	  which depends on HAS_FLASH_LOAD_OFFSET, producing a "y-selected but
+	  dependencies unmet" Kconfig warning that is fatal in Zephyr 4.x.
+	  Selecting HAS_FLASH_LOAD_OFFSET here satisfies the dependency;
+	  the ARM linker logic gated on that flag is never reached on POSIX.
+
+config APP_USB_VID
+	hex "USB Vendor ID"
+	default 0x2FE3
+	help
+	  USB Vendor ID reported in the device descriptor.  Defaults to the
+	  Zephyr project VID (0x2FE3).  Set the correct vendor-assigned VID
+	  in your board's boards/<board>.conf file.
+
+config APP_USB_PID
+	hex "USB Product ID"
+	default 0x0001
+	help
+	  USB Product ID reported in the device descriptor.  Set a
+	  board-specific value in boards/<board>.conf.
+
+config APP_USB_MANUFACTURER
+	string "USB manufacturer string descriptor"
+	default "Maskset"
+	help
+	  Manufacturer string shown by the host OS.
+
+config APP_USB_PRODUCT
+	string "USB product string descriptor"
+	default "Zephyr Instrument"
+	help
+	  Product string shown by the host OS.  Set a board-specific value
+	  in boards/<board>.conf.
+
 config APP_RS485
 	bool "Half duplex RS-485 serial"
 	select UART_LINE_CTRL
 	default n
-	help 
+	help
 		Enable flow control for RS-485 half duplex
 
 config APP_FULL_BINDESC

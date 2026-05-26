@@ -79,7 +79,19 @@ endif()
 #   west build -t lfs_image   — rebuild disk.img/disk.hex from www/ sources
 #   west build -t scpi_docs   — regenerate docs/scpi_manual.md/.html
 # ---------------------------------------------------------------------------
-find_program(NINJA_EXE ninja REQUIRED)
+# find_program without REQUIRED so configure succeeds on hosts where ninja is
+# not on PATH (e.g. minimal CI containers).  The forwarding targets below will
+# simply print an error at build time if ninja is truly absent; the main build
+# is unaffected because zephyr_final's dependency is inside the app's own
+# CMakeLists.txt (which already uses CMAKE_MAKE_PROGRAM, always set by west).
+find_program(NINJA_EXE ninja)
+if(NOT NINJA_EXE)
+  message(WARNING "ninja not found — 'west build -t lfs_image' and "
+                  "'west build -t scpi_docs' forwarding targets will not work. "
+                  "Install ninja or invoke the targets directly in the app build dir.")
+  # Use a stub so add_custom_target definitions below don't break configure.
+  set(NINJA_EXE "ninja")
+endif()
 
 add_custom_target(lfs_image
   COMMAND ${NINJA_EXE} -C ${CMAKE_BINARY_DIR}/${DEFAULT_IMAGE} lfs_image

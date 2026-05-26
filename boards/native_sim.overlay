@@ -9,6 +9,7 @@
 		zephyr,uart-mcumgr = &uart0;
 		zephyr,shell-uart = &uart1;
 		zephyr,console = &uart2;
+		scpi-serial = &uart3;
 	};
 
 	uart0: uart {
@@ -24,6 +25,12 @@
 	};
 
 	uart2: uart_2 {
+		status = "okay";
+		compatible = "zephyr,native-pty-uart";
+		current-speed = <0>;
+	};
+
+	uart3: uart_3 {
 		status = "okay";
 		compatible = "zephyr,native-pty-uart";
 		current-speed = <0>;

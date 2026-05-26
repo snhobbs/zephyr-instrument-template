@@ -137,8 +137,8 @@ def main() -> int:
         host_dir = Path(host_str)
 
         if not host_dir.is_dir():
-            print(f"ERROR: source directory not found: {host_dir}", file=sys.stderr)
-            return 1
+            print(f"  note: skipping missing directory: {host_dir}")
+            continue
 
         for host_file in sorted(host_dir.rglob("*")):
             if not host_file.is_file():
