@@ -5,6 +5,7 @@
 		zephyr,console = &cdc_acm_uart0;
 		zephyr,shell-uart = &cdc_acm_uart1;
 		tcp-uart = &cdc_acm_uart2;
+		scpi-serial = &cdc_acm_uart2;
 	};
 };
 
@@ -29,7 +30,8 @@ zephyr_udc0: &usbd {
 	cdc_ecm_eth0: cdc_ecm_eth0 {
 		status = "okay";
 		compatible = "zephyr,cdc-ecm-ethernet";
-		remote-mac-address = "00005e005301";
+		/* Locally-administered MAC (bit 1 of first byte set); unique per board. */
+		remote-mac-address = "02005e005301";
 	};
 };
 

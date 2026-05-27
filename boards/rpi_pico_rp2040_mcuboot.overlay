@@ -1,0 +1,23 @@
+#include "rpi_pico.overlay"
+
+/ {
+	chosen {
+		/* Tell MCUboot which flash partition holds the application image. */
+		zephyr,code-partition = &slot0_partition;
+	};
+};
+
+/*
+ * ECM networking is disabled in the MCUboot build (CONFIG_USBD_CDC_ECM_CLASS=n),
+ * so mark the DT node disabled to match.
+ */
+&cdc_ecm_eth0 {
+	status = "disabled";
+};
+
+/*
+ * storage_partition and the fstab are defined in rpi_pico.overlay (included
+ * above).  The MCUboot DTS (partitions_2M_sysbuild.dtsi) defines
+ * storage_partition at the same address, so the overlay definition is a no-op
+ * here and both builds mount LittleFS at /disk identically.
+ */

@@ -426,30 +426,289 @@ config APP_RS485
 
 config APP_FULL_BINDESC
 	bool "Enable full bin description fields"
-	select BINDESC
-	select BINDESC_DEFINE
-	select BINDESC_DEFINE_BUILD_TIME
-	select BINDESC_BUILD_DATE_TIME_STRING
-	select BINDESC_BUILD_TIME_ALWAYS_REBUILD
-	select BINDESC_DEFINE_VERSION
-	select BINDESC_KERNEL_VERSION_STRING
-	select BINDESC_DEFINE_HOST_INFO
-	select BINDESC_APP_VERSION_STRING
-	select BINDESC_APP_VERSION_MAJOR
-	select BINDESC_APP_VERSION_MINOR
-	select BINDESC_APP_VERSION_PATCHLEVEL
-	select BINDESC_APP_VERSION_NUMBER
-	select BINDESC_APP_BUILD_VERSION
-	select BINDESC_DEFINE_HOST_INFO
-	select BINDESC_HOST_NAME
-	select BINDESC_C_COMPILER_NAME
-	select BINDESC_C_COMPILER_VERSION
-	select BINDESC_CXX_COMPILER_NAME
-	select BINDESC_CXX_COMPILER_VERSION
-	default y 
-	help 
-		Selects all default bindesc fields 
-		
+	imply BINDESC
+	imply BINDESC_DEFINE
+	imply BINDESC_DEFINE_BUILD_TIME
+	imply BINDESC_BUILD_DATE_TIME_STRING
+	imply BINDESC_BUILD_TIME_ALWAYS_REBUILD
+	imply BINDESC_DEFINE_VERSION
+	imply BINDESC_KERNEL_VERSION_STRING
+	imply BINDESC_DEFINE_HOST_INFO
+	imply BINDESC_APP_VERSION_STRING
+	imply BINDESC_APP_VERSION_MAJOR
+	imply BINDESC_APP_VERSION_MINOR
+	imply BINDESC_APP_VERSION_PATCHLEVEL
+	imply BINDESC_APP_VERSION_NUMBER
+	imply BINDESC_APP_BUILD_VERSION
+	imply BINDESC_DEFINE_HOST_INFO
+	imply BINDESC_HOST_NAME
+	imply BINDESC_C_COMPILER_NAME
+	imply BINDESC_C_COMPILER_VERSION
+	imply BINDESC_CXX_COMPILER_NAME
+	imply BINDESC_CXX_COMPILER_VERSION
+	default y
+	help
+		Selects all default bindesc fields
+
+# ---------------------------------------------------------------------------
+# Board configuration — two-tier system: components + convenience classes
+#
+# COMPONENTS (APP_COMP_*) are reusable building blocks.  Set them directly
+# in boards/<board>.conf for non-standard hardware combinations, or combine
+# them freely (e.g. USB device + hardware Ethernet, USB device + USB-ECM).
+#
+# CLASSES (APP_CLASS_*) are shortcuts for common configurations; each
+# selects the appropriate components internally.
+#
+# select  — mandatory; cannot be disabled per-board.
+# imply   — default-on; a board conf can override with =n.
+#
+# Non-bool values (VID/PID, product string, LED timing) and silicon-specific
+# quirks (e.g. TEST_RANDOM_GENERATOR for RP2040) stay in boards/<board>.conf.
+#
+# Connectivity components:
+#   APP_COMP_USB_DEVICE  — USB device stack + CDC-ACM console/shell
+#   APP_COMP_ETH_USB_ECM — USB CDC-ECM Ethernet (builds on USB_DEVICE)
+#
+# Feature components:
+#   APP_COMP_MCUBOOT     — MCUboot bootloader integration (image mgmt, flash)
+#   APP_COMP_HTTP_FILES  — HTTP file server + LittleFS + mcumgr FS upload
+#
+# Convenience classes (common combinations):
+#   APP_CLASS_ETH_USB   — hardware Ethernet + USB device
+#   APP_CLASS_USB_ONLY  — USB CDC-ECM networking (no Ethernet MAC)
+#   APP_CLASS_ETH_ONLY  — hardware Ethernet, no USB device stack
+#   APP_CLASS_UART_ONLY — hardware UART only, no networking, no USB
+#
+# Direct component examples:
+#   USB console only              CONFIG_APP_COMP_USB_DEVICE=y
+#   USB console + USB-ECM net     CONFIG_APP_COMP_ETH_USB_ECM=y
+#   USB console + HW Ethernet     CONFIG_APP_COMP_USB_DEVICE=y  (BSP provides ETH)
+#   USB-ECM + HW Ethernet         CONFIG_APP_COMP_ETH_USB_ECM=y (BSP provides ETH)
+# ---------------------------------------------------------------------------
+
+config APP_CLASS_HW_BASE
+	bool "Hardware base class (all non-simulator boards)"
+	imply ISR_TABLE_SHELL
+	help
+	  Common baseline for every hardware (non-native_sim) board.
+	    ISR_TABLE_SHELL  — ISR table introspection shell command
+	  USB and Ethernet connectivity are added by components or classes.
+	  Note: GLIBCXX_LIBCPP is a Zephyr choice symbol and cannot be selected
+	  here.  It defaults to the correct value for the active toolchain (y on
+	  Zephyr SDK ARM targets, n on native_sim).  Override in boards/<board>.conf
+	  only if the toolchain default is wrong for your board.
+
+# ---- Components -----------------------------------------------------------
+
+config APP_COMP_USB_DEVICE
+	bool "USB device component (CDC-ACM console, shell, mcumgr)"
+	select APP_CLASS_HW_BASE
+	select USB_DEVICE_STACK_NEXT
+	select USBD_CDC_ACM_CLASS
+	imply UART_LINE_CTRL
+	help
+	  USB device stack with virtual serial ports for console, shell, and
+	  SMP/mcumgr over CDC-ACM.  Used as a building block by APP_CLASS_ETH_USB
+	  and APP_CLASS_USB_ONLY; can also be set directly in boards/<board>.conf
+	  for custom connectivity combinations.
+
+	  Mandatory (select):
+	    APP_CLASS_HW_BASE      — base hardware settings
+	    USB_DEVICE_STACK_NEXT  — new UDC/USBD stack
+	    USBD_CDC_ACM_CLASS     — virtual serial ports over USB
+	    UART_LINE_CTRL         — DTR/DSR line control for CDC-ACM
+
+	  Required board conf entries:
+	    CONFIG_APP_USB_VID / _PID / _PRODUCT  — USB identification
+
+config APP_COMP_ETH_USB_ECM
+	bool "USB Ethernet component (CDC-ECM)"
+	select APP_COMP_USB_DEVICE
+	imply USBD_CDC_ECM_CLASS
+	help
+	  Ethernet-over-USB via CDC-ECM.  The device enumerates as a USB
+	  Ethernet adapter to the host; the embedded IP stack runs over that
+	  link.  Automatically pulls in APP_COMP_USB_DEVICE.
+
+	  Default-on (imply — override with =n in boards/<board>.conf):
+	    USBD_CDC_ECM_CLASS  — CDC-ECM Ethernet interface
+
+	  Required board conf entries:
+	    CONFIG_NET_DHCPV4=n  — USB-ECM uses link-local, not DHCP
+
+# ---- Feature components ---------------------------------------------------
+
+config APP_COMP_MCUBOOT
+	bool "MCUboot bootloader integration"
+	select BOOTLOADER_MCUBOOT
+	select IMG_MANAGER
+	select IMG_ENABLE_IMAGE_CHECK
+	select MCUBOOT_BOOTUTIL_LIB
+	select MCUBOOT_SHELL
+	select SHELL_BACKEND_DUMMY
+	select FLASH
+	select FLASH_MAP
+	select STREAM_FLASH
+	select REBOOT
+	imply MCUMGR_GRP_IMG
+	imply MCUBOOT_GENERATE_UNSIGNED_IMAGE
+	help
+	  MCUboot bootloader integration for firmware update support.
+	  Set in boards/<board>_mcuboot.conf (the sysbuild app conf, loaded
+	  automatically for sysbuild + MCUboot builds).
+
+	  Mandatory (select):
+	    BOOTLOADER_MCUBOOT      — MCUboot DFU support in the application
+	    IMG_MANAGER             — image slot manager (MCUBOOT_IMG_MANAGER is its
+	                              default choice member; cannot be select'd directly)
+	    IMG_ENABLE_IMAGE_CHECK  — verify image integrity at boot
+	    MCUBOOT_BOOTUTIL_LIB    — MCUboot utility library
+	    MCUBOOT_SHELL           — shell commands for image inspection
+	    SHELL_BACKEND_DUMMY     — satisfies MCUMGR_GRP_SHELL dependency chain
+	    FLASH / FLASH_MAP / STREAM_FLASH — flash access for image slots
+	    REBOOT / RESET          — reboot into new image after upgrade
+
+	  Default-on (imply — override with =n if not needed):
+	    MCUMGR_GRP_IMG                  — image list/upload/confirm via mcumgr
+	    MCUBOOT_GENERATE_UNSIGNED_IMAGE — produce a signed binary without a key
+
+	  Non-bool parameters stay in confs/mcumgr_mcuboot.conf:
+	    MCUMGR_GRP_IMG_UPDATABLE_IMAGE_NUMBER, slot state flags, direct
+	    upload permission, build-number comparison, etc.
+
+config APP_COMP_HTTP_FILES
+	bool "HTTP file server with mcumgr upload"
+	select APP_HTTP_SERVER
+	select FILE_SYSTEM
+	select FILE_SYSTEM_LITTLEFS
+	select FS_LITTLEFS_FMP_DEV
+	imply APP_MCUMGR
+	imply MCUMGR_GRP_FS
+	help
+	  HTTP server serving static files from LittleFS, plus the mcumgr
+	  filesystem group for uploading content at runtime over UDP (port 1337).
+	  Files are served from /disk/www (CONFIG_APP_HTTP_WWW_ROOT).
+
+	  Upload a file:
+	    mcumgr --conntype udp --connstring <ip>:1337 \
+	        fs upload ./index.html /disk/www/index.html
+
+	  Mandatory (select):
+	    APP_HTTP_SERVER      — application HTTP server wrapper
+	    FILE_SYSTEM          — Zephyr VFS layer
+	    FILE_SYSTEM_LITTLEFS — LittleFS backend
+	    FS_LITTLEFS_FMP_DEV  — flash-map partition device support
+
+	  Default-on (imply — override with =n if not needed):
+	    APP_MCUMGR      — SMP management server (provides UDP transport)
+	    MCUMGR_GRP_FS   — filesystem management group (list/read/write/delete)
+
+	  Non-bool parameters stay in confs/http.conf and confs/storage.conf:
+	    HTTP_SERVER_CLIENT_BUFFER_SIZE, ZVFS_EVENTFD_MAX,
+	    APP_HTTP_STARTUP_STACK_SIZE, etc.
+
+# ---- Convenience classes --------------------------------------------------
+
+config APP_CLASS_ETH_USB
+	bool "Hardware Ethernet + USB device class"
+	select APP_COMP_USB_DEVICE
+	imply APP_SCPI_USBTMC
+	imply APP_TCP_UART
+	imply APP_SCPI_SERIAL
+	imply APP_SCPI_TCP
+	help
+	  Board class for boards with an on-chip Ethernet MAC and a USB device
+	  port (e.g. NXP MCXN947, STM32F407 + USB OTG).
+	  Networking uses the native Ethernet MAC; USB provides CDC-ACM virtual
+	  serial ports for console, shell, and SMP/mcumgr.
+	  Selects APP_COMP_USB_DEVICE (which brings in HW_BASE + USB stack +
+	  CDC-ACM).  Hardware Ethernet is provided by the board's BSP/DTS.
+
+	  Default-on (imply — override with =n in boards/<board>.conf):
+	    APP_SCPI_USBTMC    — SCPI over USBTMC/USB488
+	    APP_TCP_UART       — TCP-to-UART passthrough server
+	    APP_SCPI_SERIAL    — SCPI over CDC-ACM serial
+	    APP_SCPI_TCP       — SCPI over TCP (port 5025)
+
+	  Required board conf entries:
+	    CONFIG_APP_USB_VID / _PID / _PRODUCT  — USB identification
+	    CONFIG_SAMPLE_LED_UPDATE_DELAY        — LED update period (ms)
+	    CONFIG_NET_IF_MAX_IPV4_COUNT          — number of Ethernet interfaces
+
+config APP_CLASS_USB_ONLY
+	bool "USB-only networking class (CDC-ECM)"
+	select APP_COMP_ETH_USB_ECM
+	imply APP_SCPI_SERIAL
+	imply APP_SCPI_TCP
+	help
+	  Board class for boards without an Ethernet MAC that use USB CDC-ECM
+	  as their primary network interface (e.g. RP2040, RP2350).
+	  Selects APP_COMP_ETH_USB_ECM (which brings in USB_DEVICE + CDC-ECM).
+
+	  Default-on (imply — override with =n in boards/<board>.conf):
+	    USBD_CDC_ECM_CLASS  — Ethernet-over-USB networking (via component)
+	    APP_SCPI_SERIAL     — SCPI over CDC-ACM serial
+	    APP_SCPI_TCP        — SCPI over TCP (port 5025)
+
+	  Required board conf entries:
+	    CONFIG_APP_USB_VID / _PID / _PRODUCT  — USB identification
+	    CONFIG_SAMPLE_LED_UPDATE_DELAY        — LED update period (ms)
+	    CONFIG_NET_DHCPV4=n                   — set by APP_COMP_ETH_USB_ECM
+
+
+config APP_CLASS_ETH_ONLY
+	bool "Hardware Ethernet only class (no USB device stack)"
+	select APP_CLASS_HW_BASE
+	imply APP_SCPI_SERIAL
+	imply APP_SCPI_TCP
+	imply APP_TCP_UART
+	help
+	  Board class for boards with an on-chip Ethernet MAC and no USB device
+	  requirement (e.g. STM32F407 used as a pure network instrument).
+	  Console and shell run on a hardware UART; no USB device stack is
+	  enabled, freeing the USB peripheral for other uses or saving power.
+
+	  Mandatory (select):
+	    APP_CLASS_HW_BASE  — base hardware settings (no USB)
+
+	  Default-on (imply — override with =n in boards/<board>.conf):
+	    APP_SCPI_SERIAL    — SCPI over hardware UART
+	    APP_SCPI_TCP       — SCPI over TCP (port 5025)
+	    APP_TCP_UART       — TCP-to-UART passthrough server
+
+	  Required board conf entries:
+	    CONFIG_SAMPLE_LED_UPDATE_DELAY  — LED update period (ms)
+	  Board overlay: zephyr,console and zephyr,shell-uart must point to
+	  hardware UART nodes (not CDC-ACM) since no USB stack is present.
+
+config APP_CLASS_UART_ONLY
+	bool "UART-only class (no networking, no USB device stack)"
+	imply ISR_TABLE_SHELL
+	imply APP_SCPI_SERIAL
+	help
+	  Board class for boards (or simulators) with no Ethernet MAC and no USB
+	  device stack.  SCPI is exposed over a single UART (or PTY on native_sim).
+
+	  Does NOT select APP_CLASS_HW_BASE so that native_sim can use this class
+	  while keeping CONFIG_GLIBCXX_LIBCPP=n (native_sim uses the host libc).
+	  Hardware boards relying on this class should set GLIBCXX_LIBCPP=y
+	  explicitly in boards/<board>.conf (it is a choice symbol and cannot be
+	  selected or implied here).
+
+	  Default-on (imply — override with =n in boards/<board>.conf):
+	    ISR_TABLE_SHELL  — ISR table shell command
+	    APP_SCPI_SERIAL  — SCPI over UART / PTY
+
+	  Note: APP_BLINKY_GPIO is a choice symbol; set it explicitly in
+	  boards/<board>.conf if a GPIO LED is present.
+
+	  Required board conf entries:
+	    CONFIG_NETWORKING=n              — disable the networking stack
+	    CONFIG_SAMPLE_LED_UPDATE_DELAY   — LED update period (ms)
+	  Board overlay: zephyr,console and scpi-serial must point to UART nodes
+	  (hardware) or the simulated PTY (native_sim).
+
 endmenu
 
 source "Kconfig.zephyr"

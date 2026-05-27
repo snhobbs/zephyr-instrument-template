@@ -110,6 +110,11 @@ struct tmc_data {
 	uint8_t req_btag;
 	uint32_t req_max_size;
 
+	/* bTag of the most recent Bulk-OUT / Bulk-IN transfer — echoed in
+	 * INITIATE_ABORT responses (USBTMC Tables 19 and 25). */
+	uint8_t last_out_btag;
+	uint8_t last_in_btag;
+
 	/* Application RX callback */
 	usbd_tmc_rx_cb_t rx_cb;
 	void *rx_cb_ctx;
@@ -209,6 +214,9 @@ static void tmc_process_out(struct usbd_class_data *c_data,
 		LOG_DBG("tmc: DEV_DEP_MSG_OUT bTag=%u size=%u eom=%d",
 			btag, size, (int)eom);
 
+		/* Track for INITIATE_ABORT_BULK_OUT response (Table 19) */
+		d->last_out_btag = btag;
+
 		if (payload_len > 0U && d->rx_cb != NULL) {
 			d->rx_cb(&buf->data[TMC_HEADER_SIZE],
 				 (size_t)payload_len, eom, d->rx_cb_ctx);
@@ -221,12 +229,20 @@ static void tmc_process_out(struct usbd_class_data *c_data,
 		LOG_DBG("tmc: REQUEST_DEV_DEP_MSG_IN bTag=%u max=%u",
 			btag, max_size);
 
+		/* Track for INITIATE_ABORT_BULK_IN response (Table 25) */
+		d->last_in_btag = btag;
 		d->req_btag     = btag;
 		d->req_max_size = max_size;
 		k_sem_give(&d->req_sem);
 
 	} else {
-		LOG_DBG("tmc: unsupported MsgID 0x%02x, ignoring", msg_id);
+		/* USBTMC §4.2.1: unknown MsgID — device must halt Bulk-OUT.
+		 * (Only relevant when D0=0, i.e. "listen-only" not set, which
+		 * is always the case here since we clear that capability bit.) */
+		LOG_WRN("tmc: unknown MsgID 0x%02x, halting Bulk-OUT", msg_id);
+		struct usbd_context *ctx = usbd_class_get_ctx(c_data);
+
+		usbd_ep_set_halt(ctx, tmc_out_ep(d, ctx));
 	}
 }
 
@@ -257,8 +273,16 @@ static int tmc_request(struct usbd_class_data *c_data,
 		/* Bulk-OUT completed — dispatch the message */
 		tmc_process_out(c_data, buf);
 		net_buf_unref(buf);
-		/* Re-arm for next message */
-		tmc_arm_out(c_data);
+		/* Re-arm for the next message.  tmc_arm_out() returns -EPERM if
+		 * disabled (expected at disconnect) or if the Bulk-OUT endpoint
+		 * was just halted by tmc_process_out() for an unknown MsgID — the
+		 * host will send CLEAR_FEATURE(HALT) which triggers feature_halt()
+		 * to re-arm.  Suppress those two "expected" codes. */
+		int arm_err = tmc_arm_out(c_data);
+
+		if (arm_err && arm_err != -EPERM && arm_err != -ENOTSUP) {
+			LOG_ERR("tmc: tmc_arm_out failed after OUT (%d)", arm_err);
+		}
 
 	} else {
 		/* Bulk-IN completed */
@@ -270,22 +294,36 @@ static int tmc_request(struct usbd_class_data *c_data,
 	return 0;
 }
 
+/* USB488 subclass request code (Table 9) */
+#define TMC_REQ_READ_STATUS_BYTE               0x80U
+
 static int tmc_control_to_host(struct usbd_class_data *c_data,
 				const struct usb_setup_packet *const setup,
 				struct net_buf *const buf)
 {
-	ARG_UNUSED(c_data);
-
+	struct tmc_data *d = usbd_class_get_private(c_data);
+	struct usbd_context *ctx = usbd_class_get_ctx(c_data);
 	const uint8_t req = setup->bRequest;
 
-	LOG_DBG("tmc: control_to_host bRequest=0x%02x wIndex=0x%04x",
-		req, setup->wIndex);
+	LOG_DBG("tmc: control_to_host bRequest=0x%02x wIndex=0x%04x wValue=0x%04x",
+		req, setup->wIndex, setup->wValue);
 
 	switch (req) {
 	case TMC_REQ_GET_CAPABILITIES: {
 		/*
 		 * USBTMC capabilities structure (24 bytes for USB488 subclass).
 		 * See USBTMC Table 37 (base) + USB488 Table 8 (extension).
+		 *
+		 * We advertise the minimum honest capability set:
+		 *   - No INDICATOR_PULSE (D2=0)
+		 *   - Not talk-only (D1=0), not listen-only (D0=0) — base caps
+		 *   - No TermChar (D0=0) — device cannot send TermChar
+		 *   - No USB488.2 (D2=0), no REN_CONTROL (D1=0), no TRIGGER (D0=0)
+		 *   - No DT1/RL1/SR1/SCPI bits — USB488 device caps all zero
+		 *
+		 * USB488 Table 8 rules: advertising DT1(D0) requires TRIGGER(D0),
+		 * RL1(D1) requires REN_CONTROL(D1), SCPI(D3) requires SR1+488.2.
+		 * Setting all to 0x00 avoids these mandatory requirements.
 		 */
 		static const uint8_t caps[24] = {
 			TMC_STATUS_SUCCESS,   /* USBTMC_STATUS */
@@ -298,26 +336,26 @@ static int tmc_control_to_host(struct usbd_class_data *c_data,
 			 */
 			0x00,
 			/* bmDeviceCapabilities:
-			 *   bit0=1 device can send TermChar
-			 *   bit1=0 TermChar not supported (simplified)
+			 *   bit0=0 device cannot send TermChar
+			 *   bit1=0 TermChar not supported
 			 */
 			0x00,
 			0x00, 0x00, 0x00, 0x00, 0x00, 0x00, /* Reserved */
-			/* USB488 extension (bytes 12-23): */
+			/* USB488 extension (bytes 12-23, USB488 Table 8): */
 			0x00, 0x01,           /* bcdUSB488 = 1.00 (LE) */
 			/* bmInterfaceCapabilities488:
-			 *   bit0=1 interface accepts REN_CONTROL
-			 *   bit1=1 interface accepts TRIGGER
+			 *   bit0=0 TRIGGER not supported
+			 *   bit1=0 REN_CONTROL/GO_TO_LOCAL/LOCAL_LOCKOUT not supported
 			 *   bit2=0 not USB488.2 interface
 			 */
-			0x03,
+			0x00,
 			/* bmDeviceCapabilities488:
-			 *   bit0=1 DT1 — device understands all mandatory IEEE 488.2 cmds
-			 *   bit1=0 RL1 not required
-			 *   bit2=0 SR1 not required
-			 *   bit3=0 RL1 not required
+			 *   bit0=0 DT1 not set
+			 *   bit1=0 RL1 not set
+			 *   bit2=0 SR1 not set
+			 *   bit3=0 SCPI not set
 			 */
-			0x01,
+			0x00,
 			0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 		};
 
@@ -327,9 +365,25 @@ static int tmc_control_to_host(struct usbd_class_data *c_data,
 		return 0;
 	}
 
-	case TMC_REQ_INITIATE_CLEAR:
+	case TMC_REQ_INITIATE_CLEAR: {
+		/*
+		 * USBTMC §4.2.1.7 / Table 31: response is exactly 1 byte.
+		 * The device MUST also halt the Bulk-OUT endpoint so the host
+		 * knows no more data will be accepted until CLEAR_FEATURE clears
+		 * it.  The host sends CHECK_CLEAR_STATUS polling until we say
+		 * SUCCESS and bmClear.D0=0 (no partial packet pending).
+		 */
+		uint8_t resp[1] = {TMC_STATUS_SUCCESS};
+
+		net_buf_add_mem(buf, resp, MIN(setup->wLength, sizeof(resp)));
+		/* Halt Bulk-OUT (MUST per spec) */
+		(void)usbd_ep_set_halt(ctx, tmc_out_ep(d, ctx));
+		return 0;
+	}
+
 	case TMC_REQ_CHECK_CLEAR_STATUS: {
-		/* Respond SUCCESS + bmClear=0x00 (2 bytes) */
+		/* USBTMC Table 34: 2 bytes — {status, bmClear}.
+		 * bmClear D0=0: no partial Bulk-OUT packet is buffered. */
 		static const uint8_t resp[2] = {TMC_STATUS_SUCCESS, 0x00};
 		size_t copy = MIN(setup->wLength, sizeof(resp));
 
@@ -337,10 +391,18 @@ static int tmc_control_to_host(struct usbd_class_data *c_data,
 		return 0;
 	}
 
-	case TMC_REQ_INITIATE_ABORT_BULK_OUT:
+	case TMC_REQ_INITIATE_ABORT_BULK_OUT: {
+		/* USBTMC Table 19: {USBTMC_status, bTag_of_current_transfer} */
+		uint8_t resp[2] = {TMC_STATUS_SUCCESS, d->last_out_btag};
+		size_t copy = MIN(setup->wLength, sizeof(resp));
+
+		net_buf_add_mem(buf, resp, copy);
+		return 0;
+	}
+
 	case TMC_REQ_INITIATE_ABORT_BULK_IN: {
-		/* Respond SUCCESS + bTag=0x00 (2 bytes) */
-		static const uint8_t resp[2] = {TMC_STATUS_SUCCESS, 0x00};
+		/* USBTMC Table 25: {USBTMC_status, bTag_of_current_IN_transfer} */
+		uint8_t resp[2] = {TMC_STATUS_SUCCESS, d->last_in_btag};
 		size_t copy = MIN(setup->wLength, sizeof(resp));
 
 		net_buf_add_mem(buf, resp, copy);
@@ -349,7 +411,7 @@ static int tmc_control_to_host(struct usbd_class_data *c_data,
 
 	case TMC_REQ_CHECK_ABORT_BULK_OUT_STATUS:
 	case TMC_REQ_CHECK_ABORT_BULK_IN_STATUS: {
-		/* Respond SUCCESS + NBYTES_TXD/RXD = 0 (8 bytes) */
+		/* USBTMC Table 22 / Table 28: 8 bytes — {status, rsvd[3], NBYTES[4]} */
 		static const uint8_t resp[8] = {TMC_STATUS_SUCCESS, 0x00,
 						0x00, 0x00, 0x00, 0x00,
 						0x00, 0x00};
@@ -359,9 +421,16 @@ static int tmc_control_to_host(struct usbd_class_data *c_data,
 		return 0;
 	}
 
-	case TMC_REQ_INDICATOR_PULSE: {
-		/* Respond SUCCESS (1 byte) */
-		static const uint8_t resp[1] = {TMC_STATUS_SUCCESS};
+	case TMC_REQ_READ_STATUS_BYTE: {
+		/*
+		 * USB488 §4.3.1 / Table 11-12: Required when no Interrupt-IN EP.
+		 * wValue D6:D0 carries the host's bTag (2-127); we echo it back.
+		 * Response: {USBTMC_status(1), bTag(1), StatusByte(1)}.
+		 * RQS bit MUST be 0 when responding via EP0 (no Interrupt-IN).
+		 * Return the IEEE 488.1 Status Byte with RQS cleared.
+		 */
+		uint8_t btag_echo = (uint8_t)(setup->wValue & 0x7FU);
+		uint8_t resp[3] = {TMC_STATUS_SUCCESS, btag_echo, 0x00};
 		size_t copy = MIN(setup->wLength, sizeof(resp));
 
 		net_buf_add_mem(buf, resp, copy);
@@ -369,9 +438,12 @@ static int tmc_control_to_host(struct usbd_class_data *c_data,
 	}
 
 	default:
-		LOG_WRN("tmc: unsupported class request 0x%02x", req);
-		errno = -ENOTSUP;
-		return 0;
+		/* INDICATOR_PULSE (0x40): not advertised in capabilities (D2=0),
+		 * so we MUST STALL per USBTMC §4.2.1.9.
+		 * All other undefined requests also STALL (return -ENOTSUP causes
+		 * the USBD stack to send a STALL handshake on EP0). */
+		LOG_WRN("tmc: unsupported class request 0x%02x → STALL", req);
+		return -ENOTSUP;
 	}
 }
 
@@ -396,7 +468,12 @@ static void tmc_enable(struct usbd_class_data *const c_data)
 
 	LOG_INF("tmc: enabled");
 	atomic_set_bit(&d->state, TMC_STATE_ENABLED);
-	tmc_arm_out(c_data);
+
+	int err = tmc_arm_out(c_data);
+
+	if (err) {
+		LOG_ERR("tmc: initial tmc_arm_out failed (%d)", err);
+	}
 }
 
 static void tmc_disable(struct usbd_class_data *const c_data)
@@ -414,7 +491,34 @@ static int tmc_init(struct usbd_class_data *const c_data)
 	return 0;
 }
 
+/*
+ * feature_halt — called by the USBD stack when the host sends SET_FEATURE or
+ * CLEAR_FEATURE for an endpoint halt (stall).
+ *
+ * After INITIATE_CLEAR halts Bulk-OUT, the host sends CLEAR_FEATURE(HALT) to
+ * un-stall it once the device signals completion via CHECK_CLEAR_STATUS.
+ * We must re-arm the OUT buffer so we can receive the next transfer.
+ */
+static void tmc_feature_halt(struct usbd_class_data *const c_data,
+			     const uint8_t ep, const bool halted)
+{
+	struct tmc_data *d = usbd_class_get_private(c_data);
+	struct usbd_context *ctx = usbd_class_get_ctx(c_data);
+
+	LOG_DBG("tmc: feature_halt ep=0x%02x halted=%d", ep, (int)halted);
+
+	if (!halted && ep == tmc_out_ep(d, ctx)) {
+		/* Bulk-OUT was un-stalled — re-arm for the next transfer */
+		int err = tmc_arm_out(c_data);
+
+		if (err) {
+			LOG_ERR("tmc: tmc_arm_out failed after halt clear (%d)", err);
+		}
+	}
+}
+
 static struct usbd_class_api tmc_api = {
+	.feature_halt    = tmc_feature_halt,
 	.control_to_host = tmc_control_to_host,
 	.request         = tmc_request,
 	.get_desc        = tmc_get_desc,

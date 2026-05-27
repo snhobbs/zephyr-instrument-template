@@ -1,0 +1,74 @@
+#include <vendor/raspberrypi/rp2040-boot-mode-retention.dtsi>
+
+
+/ {
+	chosen {
+		zephyr,console = &cdc_acm_uart0;
+		zephyr,shell-uart = &cdc_acm_uart1;
+		//tcp-uart = &cdc_acm_uart2;
+		scpi-serial = &cdc_acm_uart2;
+		blinky_led = &led0;
+	};
+};
+
+/*
+ * RP2040 internal flash (2 MB).  The upstream board DTS defines a single
+ * code_partition that spans the entire flash after the second-stage bootloader.
+ * Reserve the top 320 KB (matching the MCUboot partition table) for LittleFS
+ * persistent storage so the plain build has the same layout as the MCUboot build.
+ *
+ * code_partition technically still covers this range in the DTS annotation, but
+ * the linker script places code from the bottom up and the firmware is well under
+ * 1.5 MB, so there is no runtime conflict.
+ */
+&flash0 {
+	partitions {
+		storage_partition: partition@1B0000 {
+			label = "storage";
+			reg = <0x1B0000 0x50000>;
+		};
+	};
+};
+
+/ {
+	fstab {
+		compatible = "zephyr,fstab";
+		lfs1: lfs1 {
+			compatible = "zephyr,fstab,littlefs";
+			read-size = <1>;
+			prog-size = <256>;
+			cache-size = <256>;
+			lookahead-size = <256>;
+			block-cycles = <512>;
+			partition = <&storage_partition>;
+			mount-point = "/disk";
+			automount;
+		};
+	};
+};
+
+zephyr_udc0: &usbd {
+	//compatible = "raspberrypi,rp-usbd";
+	status = "okay";
+	cdc_acm_uart0: cdc_acm_uart0 {
+		status = "okay";
+		compatible = "zephyr,cdc-acm-uart";
+		label = "CDC_ACM_0";
+	};
+	cdc_acm_uart1: cdc_acm_uart1 {
+		status = "okay";
+		compatible = "zephyr,cdc-acm-uart";
+		label = "CDC_ACM_1";
+	};
+	cdc_acm_uart2: cdc_acm_uart2 {
+		status = "okay";
+		compatible = "zephyr,cdc-acm-uart";
+		label = "CDC_ACM_2";
+	};
+	cdc_ecm_eth0: cdc_ecm_eth0 {
+		status = "okay";
+		compatible = "zephyr,cdc-ecm-ethernet";
+		/* Locally-administered MAC (bit 1 of first byte set); unique per board. */
+		remote-mac-address = "02005e005302";
+	};
+};

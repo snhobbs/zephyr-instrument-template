@@ -162,7 +162,8 @@ static void usbtmc_thread_fn(void *a, void *b, void *c)
 		  scpi_input_buf, ARRAY_SIZE(scpi_input_buf),
 		  scpi_err_queue, ARRAY_SIZE(scpi_err_queue));
 
-	usbd_tmc_set_rx_cb(usbtmc_rx_cb, NULL);
+	/* NOTE: usbd_tmc_set_rx_cb() is called in start_scpi_usbtmc() before
+	 * this thread is created, so the callback is already registered here. */
 
 	LOG_INF("SCPI USB TMC backend started");
 
@@ -198,6 +199,11 @@ static void usbtmc_thread_fn(void *a, void *b, void *c)
 
 void start_scpi_usbtmc(void)
 {
+	/* Register the RX callback BEFORE creating the thread so that commands
+	 * arriving immediately after USB enumeration (before the thread's first
+	 * scheduling slot) are not silently dropped. */
+	usbd_tmc_set_rx_cb(usbtmc_rx_cb, NULL);
+
 	k_thread_create(&usbtmc_thread, usbtmc_stack,
 			K_THREAD_STACK_SIZEOF(usbtmc_stack),
 			usbtmc_thread_fn, NULL, NULL, NULL,
