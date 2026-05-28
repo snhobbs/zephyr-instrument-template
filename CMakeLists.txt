@@ -2,29 +2,51 @@
 
 cmake_minimum_required(VERSION 3.20.0)
 
-# set(CONF_FILE ${CMAKE_CURRENT_LIST_DIR}/prj.conf)
-#
-# Hardware-specific settings (USB device stack, ISR table shell, …) live in
-# boards/<board>.conf so they are only active on boards that support them.
-# confs/usb.conf is now a documentation stub — it carries no Kconfig enables, so
-# including it on every board (including native_sim) is safe.
-#
-# NOTE: When invoked by sysbuild as an ExternalProject, BOARD is NOT available
-# before find_package(Zephyr).  Board-conditional logic in CMakeLists.txt must
-# therefore be avoided; use boards/<board>.conf for board-specific Kconfig.
-#
+# Board cmake sidecar — sets APP_CLASS (the connectivity class for this board).
+# BOARD uses '/' separators; conf/cmake filenames use '_'. Sidecar is optional:
+# if absent, APP_CLASS defaults to uart_only.
+if(DEFINED BOARD)
+	string(REPLACE "/" "_" _board_name "${BOARD}")
+	set(_board_cmake "${CMAKE_CURRENT_LIST_DIR}/boards/${_board_name}.cmake")
+	if(EXISTS "${_board_cmake}")
+		include("${_board_cmake}")
+	endif()
+endif()
+
+if(NOT DEFINED APP_CLASS)
+	message(
+				WARNING
+						"No boards/${_board_name}.cmake — APP_CLASS not set, defaulting to uart_only. "
+						"Create boards/${_board_name}.cmake with: set(APP_CLASS \"uart_only\")")
+	set(APP_CLASS "uart_only")
+endif()
+
+set(_class_conf "${CMAKE_CURRENT_LIST_DIR}/confs/classes/${APP_CLASS}.conf")
+if(NOT EXISTS "${_class_conf}")
+	message(FATAL_ERROR "Class conf not found: confs/classes/${APP_CLASS}.conf. "
+																						"Check APP_CLASS in boards/${_board_name}.cmake.")
+endif()
+
+# Always-loaded fragments: C++, logging, shell baseline
 set(_extra_conf
-				${CMAKE_CURRENT_LIST_DIR}/confs/cpp.conf
+				${_class_conf} ${CMAKE_CURRENT_LIST_DIR}/confs/cpp.conf
 				${CMAKE_CURRENT_LIST_DIR}/confs/logging.conf
-				${CMAKE_CURRENT_LIST_DIR}/confs/shell.conf
-				${CMAKE_CURRENT_LIST_DIR}/confs/networking.conf
-				${CMAKE_CURRENT_LIST_DIR}/confs/http.conf
-				${CMAKE_CURRENT_LIST_DIR}/confs/mcumgr.conf
-				${CMAKE_CURRENT_LIST_DIR}/confs/usb.conf)
+				${CMAKE_CURRENT_LIST_DIR}/confs/shell.conf)
+
+# Board cmake sidecar declares which feature conf fragments to load via
+# APP_CONF_FRAGMENTS (a list of names without path or extension, e.g.
+# "networking http mcumgr usb").
+foreach(_frag ${APP_CONF_FRAGMENTS})
+	set(_frag_path "${CMAKE_CURRENT_LIST_DIR}/confs/${_frag}.conf")
+	if(NOT EXISTS "${_frag_path}")
+		message(FATAL_ERROR "Conf fragment not found: confs/${_frag}.conf "
+																								"(declared in boards/${_board_name}.cmake)")
+	endif()
+	list(APPEND _extra_conf "${_frag_path}")
+endforeach()
 
 if(DEFINED SYSBUILD)
-	# In sysbuild (MCUboot) builds, add MCUboot image-management on top of base
-	# mcumgr
+	# MCUboot image-management additions on top of base mcumgr
 	list(APPEND _extra_conf ${CMAKE_CURRENT_LIST_DIR}/confs/mcumgr_mcuboot.conf)
 endif()
 

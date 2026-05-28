@@ -14,7 +14,9 @@
 #include <zephyr/dsp/print_format.h>
 #include <zephyr/kernel.h>
 #include <zephyr/rtio/rtio.h>
+#if CONFIG_SHELL_BACKEND_TELNET
 #include <zephyr/shell/shell_telnet.h>
+#endif
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util_macro.h>
 
@@ -115,7 +117,9 @@ static int cmd_mcuboot_serial(const struct shell *sh, size_t argc,
 SHELL_CMD_REGISTER(serial_recovery, NULL, "Serial recovery",
                    cmd_mcuboot_serial);
 #endif /* CONFIG_RETENTION_BOOT_MODE */
+#if CONFIG_SHELL_BACKEND_TELNET
 extern struct shell_telnet *sh_telnet;
+#endif
 
 /* DNS-SD service records — must be at file scope so the mDNS responder can
  * iterate the .subsys.dns_sd linker section before main() runs.  Placing

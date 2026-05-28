@@ -3,8 +3,12 @@
 
 menu "Application Configuration"
 config APP_SCPI
-	bool
-	default n
+	bool "Enable SCPI"
+	help
+	  Enable the SCPI subsystem and command parser. Choose a transport
+	  backend below (console, serial, or TCP).
+
+if APP_SCPI
 
 config APP_SCPI_CONSOLE
 	bool "Enable SCPI Console backend"
@@ -14,8 +18,6 @@ config APP_SCPI_CONSOLE
 	depends on CONSOLE_GETCHAR
 	depends on !CONSOLE_GETLINE
 	depends on !LOG_BACKEND_UART
-	select APP_SCPI
-	default n
 	help
 	  Expose SCPI over the Zephyr console (console_getchar / console_write).
 	  Only available when the UART console is NOT also used as a log backend
@@ -26,8 +28,6 @@ config APP_SCPI_CONSOLE
 config APP_SCPI_SERIAL
 	bool "Enable SCPI serial backend"
 	depends on UART_INTERRUPT_DRIVEN
-	select APP_SCPI
-	default n
 	help
 	  Expose SCPI over a serial port.  Works with any Zephyr UART device —
 	  hardware UART or USB CDC-ACM — through a single DT alias.  Both port
@@ -37,42 +37,23 @@ config APP_SCPI_SERIAL
 	  or for USB CDC-ACM:
 	    / { aliases { scpi-serial = &cdc_acm_uart0; }; };
 
-config APP_SCPI_USBTMC
-	bool "Enable SCPI USB TMC (USBTMC/USB488) backend"
-	default n
-	depends on USB_DEVICE_STACK_NEXT
-	select USBD_TMC
-	select APP_SCPI
-	help
-	  Expose SCPI over the USB Test and Measurement Class (USBTMC) with
-	  the USB488 subclass.  The device enumerates as a USBTMC instrument
-	  and is compatible with any VISA-capable host application (NI-VISA,
-	  python-usbtmc, the Linux usbtmc kernel driver, etc.).
-
-	  Requires CONFIG_USB_DEVICE_STACK_NEXT=y and an appropriate board
-	  overlay (see boards/<board>.overlay for the udc0 configuration).
-
 config APP_SCPI_TCP
-	bool "Enable scpi telnet server"
-	default n
-	help
-		Enable echo server
+	bool "Enable SCPI TCP server"
 	depends on NETWORKING
 	depends on NET_TCP
 	depends on NET_IPV4 || NET_IPV6
 	depends on NET_SOCKETS
-	select NET_SOCKETS_SERVICE
-	select APP_SCPI
+	depends on NET_SOCKETS_SERVICE
+	help
+	  Expose SCPI over a raw TCP socket (default port 5025).
 
-if APP_SCPI_TCP
 config APP_SCPI_PORT
 	int "SCPI server port"
 	default 5025
+	depends on APP_SCPI_TCP
 	help
-		Select 5025 for default scpi raw port.
-endif
+	  TCP port for the SCPI server. 5025 is the standard SCPI raw port.
 
-if APP_SCPI
 config APP_SCPI_COMPANY
 	string "SCPI manufacturer / company name"
 	default "Hobbs ElectroOptics"
@@ -97,82 +78,25 @@ config APP_SCPI_HELP_BUF_SIZE
 	  relevant when CONFIG_SHELL is enabled; the HTTP server streams
 	  pre-built files from LittleFS and does not use this buffer.
 
-endif
-
-config APP_HTTP_SERVER
-	bool "Enable HTTP server with SCPI programming manual"
-	depends on APP_SCPI
-	depends on HTTP_SERVER
-	depends on NETWORKING
-	depends on NET_TCP
-	depends on FILE_SYSTEM
-	help
-	  Start a lightweight HTTP server that serves static files from a
-	  directory on the LittleFS partition (CONFIG_APP_HTTP_WWW_ROOT).
-	  The LittleFS image is produced by the CMake "lfs_image" target and
-	  flashed to storage_partition alongside the firmware.
-	  Files can also be uploaded at runtime via mcumgr (UDP port 1337):
-	    mcumgr --conntype udp --connstring <ip>:1337 \
-	        fs upload ./index.html /disk/www/index.html
-
-if APP_HTTP_SERVER
-
-config APP_HTTP_WWW_ROOT
-	string "LittleFS path for the www root directory"
-	default "/disk/www"
-	help
-	  Absolute path on the mounted LittleFS filesystem where the HTTP
-	  server looks for files.  GET / serves <www_root>/index.html;
-	  GET /foo.js serves <www_root>/foo.js, etc.
-
-config APP_HTTP_PORT
-	int "HTTP server port"
-	default 8080
-	help
-	  TCP port for the HTTP server.
-
-config APP_HTTP_MAX_CLIENTS
-	int "Maximum simultaneous HTTP clients"
-	default 2
-	range 1 8
-	help
-	  Maximum number of HTTP clients handled concurrently.
-	  Each client requires memory proportional to CONFIG_HTTP_SERVER_CLIENT_BUFFER_SIZE.
-
-config APP_HTTP_STARTUP_STACK_SIZE
-	int "HTTP server startup thread stack size (bytes)"
-	default 512
-	range 256 2048
-	help
-	  Stack size for the lightweight startup thread that waits for an IPv4
-	  address to be assigned before calling http_server_start().  This
-	  thread exits after the server starts; its stack is not retained.
-
-endif # APP_HTTP_SERVER
-
-config APP_BLINKY
-	bool "Enable blinky"
-	default n
-	help
-	  Enable LED blink. Choose backend below.
-
-if APP_BLINKY
-choice APP_BLINKY_BACKEND
-	prompt "LED backend"
-	default APP_BLINKY_STRIP
+endif # APP_SCPI
 
 config APP_BLINKY_STRIP
 	bool "LED strip (WS2812)"
-	select LED_STRIP
+	depends on LED_STRIP
 	help
 	  Blink an RGB LED strip via the led_strip devicetree alias.
+	  Requires CONFIG_LED_STRIP=y and a 'led_strip' devicetree alias.
 
 config APP_BLINKY_GPIO
 	bool "GPIO LED"
 	help
 	  Toggle a single GPIO LED via the led0 devicetree alias.
 
-endchoice
+config APP_BLINKY
+	bool
+	default y if APP_BLINKY_STRIP || APP_BLINKY_GPIO
+
+if APP_BLINKY
 
 config SAMPLE_LED_UPDATE_DELAY
 	int "Delay between LED updates in ms"
@@ -188,28 +112,26 @@ config SAMPLE_LED_BRIGHTNESS
 	help
 	  Brightness level of each LED color channel (strip only).
 
-endif
+endif # APP_BLINKY
 
 config APP_LOG_NET
 	bool "Network log backend (TCP)"
-	default n
+	depends on LOG
 	depends on NETWORKING
 	depends on NET_TCP
 	depends on NET_IPV4 || NET_IPV6
 	depends on NET_SOCKETS
-	select LOG
 	help
 	  Exposes the Zephyr log stream over a TCP server.
 	  A connected client receives formatted log output.
 	  When no client is connected, messages are silently dropped.
 
-if APP_LOG_NET
 config APP_LOG_NET_PORT
 	int "Log TCP server port"
 	default 5055
+	depends on APP_LOG_NET
 	help
 	  TCP port the log backend listens on.
-endif
 
 config APP_TCP_UART
 	bool "TCP-to-UART passthrough server"
@@ -242,8 +164,7 @@ endif # APP_TCP_UART
 
 config APP_SHELL
 	bool "Enable Zephyr shell"
-	select SHELL
-	default n
+	depends on SHELL
 	help
 	  Enable the Zephyr shell with a UART backend. Provides kernel, device,
 	  sensor, flash, filesystem, settings, and stats commands.
@@ -252,10 +173,9 @@ if APP_SHELL
 
 config APP_SHELL_TELNET
 	bool "Enable telnet shell backend"
+	depends on SHELL_BACKEND_TELNET
 	depends on NETWORKING
 	depends on NET_TCP
-	select SHELL_BACKEND_TELNET
-	default n
 	help
 	  Expose the Zephyr shell over a TCP telnet connection on port 23.
 	  The device is reachable with:
@@ -265,12 +185,7 @@ endif # APP_SHELL
 
 config APP_MCUMGR
 	bool "Enable MCU manager (SMP server)"
-	select MCUMGR
-	select NET_BUF
-	select ZCBOR
-	select BASE64
-	select CRC
-	default n
+	depends on MCUMGR
 	help
 	  Enable the SMP management server. Management groups (OS info, image
 	  upload, filesystem, settings, stats) are configured in
@@ -281,7 +196,7 @@ if APP_MCUMGR
 config APP_MCUMGR_TRANSPORT_SHELL
 	bool "MCUmgr shell transport"
 	depends on SHELL
-	select MCUMGR_TRANSPORT_SHELL
+	depends on MCUMGR_TRANSPORT_SHELL
 	default y
 	help
 	  Run SMP over the Zephyr shell. Works through any active shell backend
@@ -295,9 +210,8 @@ config APP_MCUMGR_TRANSPORT_UDP
 	bool "MCUmgr UDP transport"
 	depends on NETWORKING
 	depends on NET_UDP
-	select MCUMGR_TRANSPORT_UDP
-	select MCUMGR_TRANSPORT_UDP_IPV4
-	default n
+	depends on MCUMGR_TRANSPORT_UDP
+	depends on MCUMGR_TRANSPORT_UDP_IPV4
 	help
 	  Run SMP over a dedicated UDP socket (port 1337). Allows direct
 	  out-of-band access even when no shell session is open:
@@ -385,45 +299,6 @@ config APP_USB_PRODUCT
 	  Product string shown by the host OS.  Set a board-specific value
 	  in boards/<board>.conf.
 
-config USBD_TMC
-	bool "USB Test and Measurement Class (USBTMC) driver"
-	default n
-	depends on USB_DEVICE_STACK_NEXT
-	help
-	  Enable the application-level USBTMC / USB488 class driver
-	  (src/usb/usbd_tmc.c).  A single interface with two bulk endpoints
-	  (Bulk-OUT and Bulk-IN) is presented to the host.
-
-	  The class is automatically included by usbd_register_all_classes()
-	  when CONFIG_USB_DEVICE_STACK_NEXT=y; no extra init call is needed.
-
-if USBD_TMC
-
-config USBD_TMC_LOG_LEVEL
-	int "USBTMC driver log level"
-	default 3
-	range 0 4
-	help
-	  Log level for the USBTMC class driver (src/usb/usbd_tmc.c).
-	  0=off, 1=error, 2=warning, 3=info, 4=debug.
-
-config USBD_TMC_RX_BUF_SIZE
-	int "USBTMC Bulk-OUT ring buffer size (bytes)"
-	default 512
-	range 64 4096
-	help
-	  Size of the ring buffer used to accumulate incoming USBTMC payload
-	  bytes before they are handed to the application callback.
-
-endif # USBD_TMC
-
-config APP_RS485
-	bool "Half duplex RS-485 serial"
-	select UART_LINE_CTRL
-	default n
-	help
-		Enable flow control for RS-485 half duplex
-
 config APP_FULL_BINDESC
 	bool "Enable full bin description fields"
 	imply BINDESC
@@ -450,92 +325,7 @@ config APP_FULL_BINDESC
 	help
 		Selects all default bindesc fields
 
-# ---------------------------------------------------------------------------
-# Board configuration — two-tier system: components + convenience classes
-#
-# COMPONENTS (APP_COMP_*) are reusable building blocks.  Set them directly
-# in boards/<board>.conf for non-standard hardware combinations, or combine
-# them freely (e.g. USB device + hardware Ethernet, USB device + USB-ECM).
-#
-# CLASSES (APP_CLASS_*) are shortcuts for common configurations; each
-# selects the appropriate components internally.
-#
-# select  — mandatory; cannot be disabled per-board.
-# imply   — default-on; a board conf can override with =n.
-#
-# Non-bool values (VID/PID, product string, LED timing) and silicon-specific
-# quirks (e.g. TEST_RANDOM_GENERATOR for RP2040) stay in boards/<board>.conf.
-#
-# Connectivity components:
-#   APP_COMP_USB_DEVICE  — USB device stack + CDC-ACM console/shell
-#   APP_COMP_ETH_USB_ECM — USB CDC-ECM Ethernet (builds on USB_DEVICE)
-#
-# Feature components:
-#   APP_COMP_MCUBOOT     — MCUboot bootloader integration (image mgmt, flash)
-#   APP_COMP_HTTP_FILES  — HTTP file server + LittleFS + mcumgr FS upload
-#
-# Convenience classes (common combinations):
-#   APP_CLASS_ETH_USB   — hardware Ethernet + USB device
-#   APP_CLASS_USB_ONLY  — USB CDC-ECM networking (no Ethernet MAC)
-#   APP_CLASS_ETH_ONLY  — hardware Ethernet, no USB device stack
-#   APP_CLASS_UART_ONLY — hardware UART only, no networking, no USB
-#
-# Direct component examples:
-#   USB console only              CONFIG_APP_COMP_USB_DEVICE=y
-#   USB console + USB-ECM net     CONFIG_APP_COMP_ETH_USB_ECM=y
-#   USB console + HW Ethernet     CONFIG_APP_COMP_USB_DEVICE=y  (BSP provides ETH)
-#   USB-ECM + HW Ethernet         CONFIG_APP_COMP_ETH_USB_ECM=y (BSP provides ETH)
-# ---------------------------------------------------------------------------
-
-config APP_CLASS_HW_BASE
-	bool "Hardware base class (all non-simulator boards)"
-	imply ISR_TABLE_SHELL
-	help
-	  Common baseline for every hardware (non-native_sim) board.
-	    ISR_TABLE_SHELL  — ISR table introspection shell command
-	  USB and Ethernet connectivity are added by components or classes.
-	  Note: GLIBCXX_LIBCPP is a Zephyr choice symbol and cannot be selected
-	  here.  It defaults to the correct value for the active toolchain (y on
-	  Zephyr SDK ARM targets, n on native_sim).  Override in boards/<board>.conf
-	  only if the toolchain default is wrong for your board.
-
-# ---- Components -----------------------------------------------------------
-
-config APP_COMP_USB_DEVICE
-	bool "USB device component (CDC-ACM console, shell, mcumgr)"
-	select APP_CLASS_HW_BASE
-	select USB_DEVICE_STACK_NEXT
-	select USBD_CDC_ACM_CLASS
-	imply UART_LINE_CTRL
-	help
-	  USB device stack with virtual serial ports for console, shell, and
-	  SMP/mcumgr over CDC-ACM.  Used as a building block by APP_CLASS_ETH_USB
-	  and APP_CLASS_USB_ONLY; can also be set directly in boards/<board>.conf
-	  for custom connectivity combinations.
-
-	  Mandatory (select):
-	    APP_CLASS_HW_BASE      — base hardware settings
-	    USB_DEVICE_STACK_NEXT  — new UDC/USBD stack
-	    USBD_CDC_ACM_CLASS     — virtual serial ports over USB
-	    UART_LINE_CTRL         — DTR/DSR line control for CDC-ACM
-
-	  Required board conf entries:
-	    CONFIG_APP_USB_VID / _PID / _PRODUCT  — USB identification
-
-config APP_COMP_ETH_USB_ECM
-	bool "USB Ethernet component (CDC-ECM)"
-	select APP_COMP_USB_DEVICE
-	imply USBD_CDC_ECM_CLASS
-	help
-	  Ethernet-over-USB via CDC-ECM.  The device enumerates as a USB
-	  Ethernet adapter to the host; the embedded IP stack runs over that
-	  link.  Automatically pulls in APP_COMP_USB_DEVICE.
-
-	  Default-on (imply — override with =n in boards/<board>.conf):
-	    USBD_CDC_ECM_CLASS  — CDC-ECM Ethernet interface
-
-	  Required board conf entries:
-	    CONFIG_NET_DHCPV4=n  — USB-ECM uses link-local, not DHCP
+	
 
 # ---- Feature components ---------------------------------------------------
 
@@ -551,6 +341,7 @@ config APP_COMP_MCUBOOT
 	select FLASH_MAP
 	select STREAM_FLASH
 	select REBOOT
+	imply MCUMGR
 	imply MCUMGR_GRP_IMG
 	imply MCUBOOT_GENERATE_UNSIGNED_IMAGE
 	help
@@ -576,6 +367,59 @@ config APP_COMP_MCUBOOT
 	  Non-bool parameters stay in confs/mcumgr_mcuboot.conf:
 	    MCUMGR_GRP_IMG_UPDATABLE_IMAGE_NUMBER, slot state flags, direct
 	    upload permission, build-number comparison, etc.
+
+
+
+config APP_HTTP_SERVER
+	bool "Enable HTTP server with SCPI programming manual"
+	depends on APP_SCPI
+	depends on HTTP_SERVER
+	depends on NETWORKING
+	depends on NET_TCP
+	depends on FILE_SYSTEM
+	help
+	  Start a lightweight HTTP server that serves static files from a
+	  directory on the LittleFS partition (CONFIG_APP_HTTP_WWW_ROOT).
+	  The LittleFS image is produced by the CMake "lfs_image" target and
+	  flashed to storage_partition alongside the firmware.
+	  Files can also be uploaded at runtime via mcumgr (UDP port 1337):
+	    mcumgr --conntype udp --connstring <ip>:1337 \
+	        fs upload ./index.html /disk/www/index.html
+
+if APP_HTTP_SERVER
+
+config APP_HTTP_WWW_ROOT
+	string "LittleFS path for the www root directory"
+	default "/disk/www"
+	help
+	  Absolute path on the mounted LittleFS filesystem where the HTTP
+	  server looks for files.  GET / serves <www_root>/index.html;
+	  GET /foo.js serves <www_root>/foo.js, etc.
+
+config APP_HTTP_PORT
+	int "HTTP server port"
+	default 8080
+	help
+	  TCP port for the HTTP server.
+
+config APP_HTTP_MAX_CLIENTS
+	int "Maximum simultaneous HTTP clients"
+	default 2
+	range 1 8
+	help
+	  Maximum number of HTTP clients handled concurrently.
+	  Each client requires memory proportional to CONFIG_HTTP_SERVER_CLIENT_BUFFER_SIZE.
+
+config APP_HTTP_STARTUP_STACK_SIZE
+	int "HTTP server startup thread stack size (bytes)"
+	default 512
+	range 256 2048
+	help
+	  Stack size for the lightweight startup thread that waits for an IPv4
+	  address to be assigned before calling http_server_start().  This
+	  thread exits after the server starts; its stack is not retained.
+
+endif # APP_HTTP_SERVER
 
 config APP_COMP_HTTP_FILES
 	bool "HTTP file server with mcumgr upload"
@@ -607,107 +451,6 @@ config APP_COMP_HTTP_FILES
 	  Non-bool parameters stay in confs/http.conf and confs/storage.conf:
 	    HTTP_SERVER_CLIENT_BUFFER_SIZE, ZVFS_EVENTFD_MAX,
 	    APP_HTTP_STARTUP_STACK_SIZE, etc.
-
-# ---- Convenience classes --------------------------------------------------
-
-config APP_CLASS_ETH_USB
-	bool "Hardware Ethernet + USB device class"
-	select APP_COMP_USB_DEVICE
-	imply APP_SCPI_USBTMC
-	imply APP_TCP_UART
-	imply APP_SCPI_SERIAL
-	imply APP_SCPI_TCP
-	help
-	  Board class for boards with an on-chip Ethernet MAC and a USB device
-	  port (e.g. NXP MCXN947, STM32F407 + USB OTG).
-	  Networking uses the native Ethernet MAC; USB provides CDC-ACM virtual
-	  serial ports for console, shell, and SMP/mcumgr.
-	  Selects APP_COMP_USB_DEVICE (which brings in HW_BASE + USB stack +
-	  CDC-ACM).  Hardware Ethernet is provided by the board's BSP/DTS.
-
-	  Default-on (imply — override with =n in boards/<board>.conf):
-	    APP_SCPI_USBTMC    — SCPI over USBTMC/USB488
-	    APP_TCP_UART       — TCP-to-UART passthrough server
-	    APP_SCPI_SERIAL    — SCPI over CDC-ACM serial
-	    APP_SCPI_TCP       — SCPI over TCP (port 5025)
-
-	  Required board conf entries:
-	    CONFIG_APP_USB_VID / _PID / _PRODUCT  — USB identification
-	    CONFIG_SAMPLE_LED_UPDATE_DELAY        — LED update period (ms)
-	    CONFIG_NET_IF_MAX_IPV4_COUNT          — number of Ethernet interfaces
-
-config APP_CLASS_USB_ONLY
-	bool "USB-only networking class (CDC-ECM)"
-	select APP_COMP_ETH_USB_ECM
-	imply APP_SCPI_SERIAL
-	imply APP_SCPI_TCP
-	help
-	  Board class for boards without an Ethernet MAC that use USB CDC-ECM
-	  as their primary network interface (e.g. RP2040, RP2350).
-	  Selects APP_COMP_ETH_USB_ECM (which brings in USB_DEVICE + CDC-ECM).
-
-	  Default-on (imply — override with =n in boards/<board>.conf):
-	    USBD_CDC_ECM_CLASS  — Ethernet-over-USB networking (via component)
-	    APP_SCPI_SERIAL     — SCPI over CDC-ACM serial
-	    APP_SCPI_TCP        — SCPI over TCP (port 5025)
-
-	  Required board conf entries:
-	    CONFIG_APP_USB_VID / _PID / _PRODUCT  — USB identification
-	    CONFIG_SAMPLE_LED_UPDATE_DELAY        — LED update period (ms)
-	    CONFIG_NET_DHCPV4=n                   — set by APP_COMP_ETH_USB_ECM
-
-
-config APP_CLASS_ETH_ONLY
-	bool "Hardware Ethernet only class (no USB device stack)"
-	select APP_CLASS_HW_BASE
-	imply APP_SCPI_SERIAL
-	imply APP_SCPI_TCP
-	imply APP_TCP_UART
-	help
-	  Board class for boards with an on-chip Ethernet MAC and no USB device
-	  requirement (e.g. STM32F407 used as a pure network instrument).
-	  Console and shell run on a hardware UART; no USB device stack is
-	  enabled, freeing the USB peripheral for other uses or saving power.
-
-	  Mandatory (select):
-	    APP_CLASS_HW_BASE  — base hardware settings (no USB)
-
-	  Default-on (imply — override with =n in boards/<board>.conf):
-	    APP_SCPI_SERIAL    — SCPI over hardware UART
-	    APP_SCPI_TCP       — SCPI over TCP (port 5025)
-	    APP_TCP_UART       — TCP-to-UART passthrough server
-
-	  Required board conf entries:
-	    CONFIG_SAMPLE_LED_UPDATE_DELAY  — LED update period (ms)
-	  Board overlay: zephyr,console and zephyr,shell-uart must point to
-	  hardware UART nodes (not CDC-ACM) since no USB stack is present.
-
-config APP_CLASS_UART_ONLY
-	bool "UART-only class (no networking, no USB device stack)"
-	imply ISR_TABLE_SHELL
-	imply APP_SCPI_SERIAL
-	help
-	  Board class for boards (or simulators) with no Ethernet MAC and no USB
-	  device stack.  SCPI is exposed over a single UART (or PTY on native_sim).
-
-	  Does NOT select APP_CLASS_HW_BASE so that native_sim can use this class
-	  while keeping CONFIG_GLIBCXX_LIBCPP=n (native_sim uses the host libc).
-	  Hardware boards relying on this class should set GLIBCXX_LIBCPP=y
-	  explicitly in boards/<board>.conf (it is a choice symbol and cannot be
-	  selected or implied here).
-
-	  Default-on (imply — override with =n in boards/<board>.conf):
-	    ISR_TABLE_SHELL  — ISR table shell command
-	    APP_SCPI_SERIAL  — SCPI over UART / PTY
-
-	  Note: APP_BLINKY_GPIO is a choice symbol; set it explicitly in
-	  boards/<board>.conf if a GPIO LED is present.
-
-	  Required board conf entries:
-	    CONFIG_NETWORKING=n              — disable the networking stack
-	    CONFIG_SAMPLE_LED_UPDATE_DELAY   — LED update period (ms)
-	  Board overlay: zephyr,console and scpi-serial must point to UART nodes
-	  (hardware) or the simulated PTY (native_sim).
 
 endmenu
 
